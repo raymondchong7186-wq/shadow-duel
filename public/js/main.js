@@ -100,6 +100,7 @@ function bootPhaserIfNeeded() {
 
 function enterSceneClean() {
   document.activeElement?.blur();
+  lobbyStatus.textContent = '';
   lobbyOverlay.classList.add('hidden');
   btnLeaveRoom.style.display = 'inline-block';
   portraitWarn.classList.add('active-in-battle');
@@ -158,7 +159,15 @@ btnJoinCode.addEventListener('click', async () => {
   }
 });
 
+for (const [field, button] of [[joinCodeInput, btnJoinCode], [createCodeInput, btnCreateRoom], [createNameInput, btnCreateRoom]]) {
+  field.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing && !event.repeat) button.click();
+  });
+}
+
 btnRefreshRooms.addEventListener('click', () => {
+  btnRefreshRooms.textContent = '刷新中';
+  setTimeout(() => { btnRefreshRooms.textContent = '↻ 刷新'; }, 550);
   net.refreshRooms().catch(() => {});
 });
 
@@ -203,9 +212,9 @@ net.on('room_list', (data) => {
   if (!rooms.length) {
     roomsListEl.innerHTML = `
       <div class="empty-rooms">
-        大厅暂时空着呢！<br />
-        点左边 <strong>「创建房间并等待挑战」</strong>，<br />
-        建好后朋友这里就能立刻看到并直接点进来对打！
+        <div class="duel" aria-hidden="true"><i class="fighter"></i><b>VS</b><i class="fighter"></i></div>
+        <strong>还没有人开房</strong>
+        创建公开房间，等好友来挑战
       </div>`;
     return;
   }

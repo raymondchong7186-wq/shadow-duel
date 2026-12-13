@@ -23,76 +23,66 @@
 
   <!-- 街机对战大厅界面 -->
   <div id="lobby-overlay">
-    <div class="lobby-shell">
-      <div class="lobby-topbar">
-        <div class="brand-wrap">
-          <h1 class="brand-title">像素街霸 2.0 · STREET BRAWL</h1>
-          <div class="brand-sub">三局两胜 · 60秒回合 · 拉后自动防/蹲防/下段扫腿 · P2P直连低延迟</div>
+    <main class="lobby-shell">
+      <header class="tools">
+        <div class="nick-box">
+          <img src="/assets/icon-192.png" alt="" width="32" height="32">
+          <label for="nick-input">昵称</label>
+          <input id="nick-input" type="text" maxlength="10" value="格斗家" />
         </div>
-        <div class="topbar-tools">
-          <div class="online-badge"><span class="online-dot"></span><span id="online-summary">连接大厅中...</span></div>
-          <div class="nick-box">
-            <label for="nick-input">昵称</label>
-            <input id="nick-input" class="nick-input" type="text" maxlength="10" value="格斗家" />
-          </div>
-          <button id="btn-open-qr" class="btn btn-ghost" style="padding:7px 12px; font-size:12px;" type="button">扫码邀请 / 苹果全屏</button>
-          <button id="btn-lobby-fs" class="btn btn-ghost" style="padding:7px 12px; font-size:12px;" type="button">全屏</button>
+        <button id="btn-open-qr" class="btn btn-ghost" type="button">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM9 9h3v3h3v3m-6-2v2m6-6v1"/></svg>扫码邀请
+        </button>
+        <button id="btn-lobby-fs" class="btn btn-ghost" type="button">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 6V1h5m4 0h5v5m0 4v5h-5m-4 0H1v-5"/></svg>全屏
+        </button>
+      </header>
+      <div class="marquee">
+        <i class="fighter red" aria-hidden="true"></i>
+        <div class="logo">
+          <h1>像素街霸</h1>
+          <b>STREET BRAWL 2.0</b>
+          <div class="rules">三局两胜　/　每局 60 秒</div>
         </div>
+        <i class="fighter blue" aria-hidden="true"></i>
       </div>
-
+      <div id="lobby-status" role="status"></div>
       <div class="lobby-main">
-        <!-- 左侧：三大快速入口 -->
         <div class="action-stack">
-          <div id="btn-bot-mode" class="arcade-card hero-solo" role="button" tabindex="0">
-            <div>
-              <div class="card-title">🥊 单人街机练习（对战 AI 陪练）</div>
-              <div class="card-desc">0ms 本地零延迟试玩 · 练习快拳抢招、蹲扫腿、防御反击与大招</div>
+          <section class="panel create">
+            <h2>创建公开房间 <small>HOST</small></h2>
+            <div class="row">
+              <input id="create-name-input" maxlength="16" placeholder="房间名称（选填）" aria-label="房间名称" />
+              <input id="create-code-input" class="code" maxlength="6" placeholder="房号" aria-label="创建房号" />
             </div>
-            <span class="btn btn-cyan">立刻开练</span>
-          </div>
-
-          <div class="arcade-card hero-create">
-            <div class="card-title">🔥 创建公开对战房间</div>
-            <div class="card-desc">建好房后会立刻显示在右侧大厅列表，朋友可以直接点进来和你打</div>
-            <div class="input-row">
-              <input id="create-name-input" class="arcade-input" type="text" maxlength="16" placeholder="房名（如：宿舍PK房）" />
-              <input id="create-code-input" class="arcade-input code-style" style="max-width:110px;" type="text" maxlength="6" placeholder="房号" />
-            </div>
-            <div class="input-row">
-              <button id="btn-create-room" class="btn btn-fire" style="flex:1;" type="button">创建房间并等待挑战</button>
+            <div class="row">
+              <button id="btn-create-room" class="btn btn-fire" type="button">开房迎战　→</button>
               <button id="btn-random-code" class="btn btn-ghost" type="button">换房号</button>
             </div>
-          </div>
-
-          <div class="arcade-card">
-            <div class="card-title">🔑 输暗号进入私密房间</div>
-            <div class="input-row">
-              <input id="join-code-input" class="arcade-input code-style" type="text" maxlength="8" placeholder="输入房间号如 6688" />
-              <button id="btn-join-code" class="btn btn-cyan" type="button">直接进房</button>
+          </section>
+          <section class="panel join">
+            <h2>输入房号 <small>JOIN</small></h2>
+            <div class="row">
+              <input id="join-code-input" class="code" maxlength="8" placeholder="好友的房间号" aria-label="好友的房间号" />
+              <button id="btn-join-code" class="btn btn-cyan" type="button">加入对战</button>
             </div>
-          </div>
+          </section>
+          <button id="btn-bot-mode" class="panel solo" type="button">
+            <i class="fighter shadow" aria-hidden="true"></i>
+            <strong>单人练习</strong><span>AI 陪练</span><b>→</b>
+          </button>
         </div>
-
-        <!-- 右侧：多房间实时大厅列表 -->
-        <div class="arcade-card rooms-panel">
+        <section class="panel rooms-panel">
           <div class="rooms-header">
-            <div>
-              <div class="card-title">🏟️ 实时对战大厅（支持多组同时开打）</div>
-              <div class="card-desc">看到有“等待挑战”的房间，点一下直接进去开战！</div>
-            </div>
-            <button id="btn-refresh-rooms" class="btn btn-ghost" style="padding:6px 10px; font-size:12px;" type="button">刷新</button>
+            <h2>对战大厅</h2>
+            <span id="online-summary">连接中…</span>
+            <button id="btn-refresh-rooms" class="btn btn-ghost" type="button">↻ 刷新</button>
           </div>
-          <div id="rooms-list" class="rooms-list">
-            <div class="empty-rooms">正在同步大厅房间列表...</div>
-          </div>
-        </div>
+          <div id="rooms-list"><div class="empty-rooms">正在同步房间…</div></div>
+        </section>
       </div>
-
-      <div class="status-bar">
-        <div id="lobby-status" class="status-highlight">准备就绪：可点右侧等待中的房间加入，或创建新房间！</div>
-        <div>电脑键位：<code>WASD</code> 移动/跳/蹲 · 拉后自动防 · <code>J</code>快拳 · <code>K</code>重踢(蹲下扫腿) · <code>U/I</code>技能 · <code>O</code>大招 · <code>空格</code>震开(1气)</div>
-      </div>
-    </div>
+      <footer><kbd>WASD</kbd> 移动 / 跳 / 蹲　 <kbd>J</kbd> 快拳　 <kbd>K</kbd> 重踢 / 蹲扫　 <kbd>U</kbd> <kbd>I</kbd> 技能　 <kbd>O</kbd> 大招　 <kbd>空格</kbd> 震开</footer>
+    </main>
   </div>
 
   <!-- 扫码与苹果全屏指引弹窗 -->
