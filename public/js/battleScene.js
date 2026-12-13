@@ -2,6 +2,7 @@
 import { net } from './net.js';
 import { sound } from './audio.js';
 import { DualControls } from './controls.js';
+import { drawPose } from './motion.js';
 import { clamp } from './sfEngine.js';
 
 export class BattleScene extends Phaser.Scene {
@@ -9,7 +10,6 @@ export class BattleScene extends Phaser.Scene {
     super('BattleScene');
     this.gameData = null;
     this.syncAccum = 0;
-    this.p2RemoteInput = { jx: 0, jy: 0, presses: [] };
     this.p2PredGrace = 0;
     this.p2PredState = '';
     this.p2PredMove = '';
@@ -23,10 +23,20 @@ export class BattleScene extends Phaser.Scene {
     const sim = window.sfSession;
     const cfg = this.gameData.matchConfig;
     this.cameras.main.setBounds(0, 0, cfg.worldWidth, 720);
-    this.add.image(cfg.worldWidth / 2, 360, 'bg_arena').setDepth(0);
+    this.syncAccum = this.p2PredGrace = 0;
+    this.predictedSound = this.comboTimeout = null;
+    this.lift = null;
+    this.sky = this.add.image(680, 0, 'bg_arena').setOrigin(0.5, 0).setScrollFactor(0.5, 1);
+    this.deck = this.add.image(cfg.worldWidth / 2, 0, 'harbour').setOrigin(0.5, 0).setDepth(2);
+    this.deck.setCrop(0, 0, cfg.worldWidth, 548);
+    this.add.image(cfg.worldWidth / 2, 0, 'harbour')
+      .setOrigin(0.5, 0).setCrop(0, 548, cfg.worldWidth, 340).setDepth(2);
+    this.motes = Array.from({ length: 28 }, (_, i) =>
+      this.add.rectangle((i * 307) % cfg.worldWidth, 0, 3, 3, i % 3 ? 0xffb778 : 0x65efff)
+        .setDepth(3).setBlendMode(Phaser.BlendModes.ADD));
 
     this.superDimmer = this.add.rectangle(640, 360, 1280, 720, 0x020617, 0.62)
-      .setScrollFactor(0).setDepth(260).setVisible(false);
+      .setScrollFactor(0).setDepth(8).setVisible(false);
 
     this.charMap = {};
     for (const c of this.gameData.characters) this.charMap[c.id] = c;
@@ -43,8 +53,13 @@ export class BattleScene extends Phaser.Scene {
     this.controls = new DualControls(this, this.charMap[sim.fighters[mySlot].charId] || this.gameData.characters[0]);
     this._buildHUD();
     this._wireNetwork();
+    this.events.once('shutdown', () => {
+      net.offAll('game_msg');
+      net.offAll('peer_left');
+    });
 
     this._renderAll(sim, 0.016, 0);
+    if (sim.phase === 'round_intro') this._handleEvent({ type: 'round_start', round: sim.roundNum });
   }
 
   _createActor(slot, f) {
@@ -57,13 +72,18 @@ export class BattleScene extends Phaser.Scene {
     const idRing = this.add.ellipse(f.x, groundY + 6, 88, 22, ringCol, 0)
       .setStrokeStyle(2, ringCol, 0.85).setDepth(6);
     const sprite = this.add.sprite(f.x, groundY - f.y, cfg.spriteKey)
-      .setScale(2.55).setOrigin(0.5, 0.92).setDepth(10 + slot);
+      .setScale(2.85).setOrigin(0.5, 0.92).setDepth(10 + slot);
     sprite.play(`${cfg.spriteKey}_idle`);
 
     const armorGlow = this.add.ellipse(f.x, groundY - 68, 100, 130, 0xf59e0b, 0.22)
       .setStrokeStyle(3, 0xfbbf24, 0.9).setVisible(false).setDepth(9);
 
-    return { slot, cfg, shadow, idRing, sprite, armorGlow, trailHp: f.hp, trailHold: 0, lastAnim: '' };
+    const ghosts = [0, 1].map(() => this.add.image(0, 0, cfg.spriteKey)
+      .setScale(2.85).setOrigin(0.5, 0.92).setDepth(9).setTint(ringCol).setVisible(false));
+    const swipe = this.add.graphics().setDepth(12);
+    const reflection = this.add.image(0, 0, cfg.spriteKey).setOrigin(0.5, 0.08)
+      .setFlipY(true).setScale(2.85, 1.05).setDepth(4).setTint(0xaab3ed);
+    return { slot, cfg, swipe, ghosts, nextGhost: 0, reflection, shadow, idRing, sprite, armorGlow, trailHp: f.hp, trailHold: 0, lastAnim: '' };
   }
 
   _buildHUD() {
@@ -95,8 +115,8 @@ export class BattleScene extends Phaser.Scene {
       const ox = isLeft ? 0 : 1;
 
       const labelName = slot === 1 ? (net.p1Name || cfg.name) : (net.botMode ? 'AI陪练' : (net.p2Name || cfg.name));
-      const nameLbl = this.add.text(barX, 16, `${slot === this.mySlot ? '[我] ' : ''}${labelName} · ${cfg.name}`, {
-        fontSize: '14px', fontStyle: 'bold', color: isLeft ? '#7dd3fc' : '#fda4af',
+      const nameLbl = this.add.text(barX, 9, `${slot === this.mySlot ? '[我] ' : ''}${labelName} · ${cfg.name}`, {
+        fontSize: '18px', fontStyle: 'bold', color: isLeft ? '#7dd3fc' : '#fda4af',
       }).setOrigin(ox, 0);
 
       const hpBg = this.add.rectangle(barX, 42, barW, 20, 0x1e293b).setOrigin(ox, 0.5).setStrokeStyle(2, 0x475569);
@@ -134,24 +154,40 @@ export class BattleScene extends Phaser.Scene {
     const modalBg = this.add.rectangle(640, 360, 560, 320, 0x0f172a, 0.95).setStrokeStyle(3, 0xf97316);
     this.endTitle = this.add.text(640, 245, 'VICTORY!', { fontSize: '42px', fontStyle: 'bold', color: '#facc15' }).setOrigin(0.5);
     this.endStats = this.add.text(640, 325, '', { fontSize: '17px', color: '#e2e8f0', align: 'center', lineSpacing: 8 }).setOrigin(0.5);
-    this.endModal.add([modalBg, this.endTitle, this.endStats]);
+    const keys = this.add.text(640, 394, 'Enter / 空格  再来一局       Esc  返回大厅', {
+      fontSize: '21px', fontStyle: 'bold', color: '#7dd3fc',
+    }).setOrigin(0.5);
+    this.endKeys = keys;
+    this.endModal.add([this.add.rectangle(640, 360, 1280, 720, 0x05081a, 0.52),
+      modalBg, this.endTitle, this.endStats, keys]);
 
-    this.rematchBtn = this.add.rectangle(535, 440, 180, 56, 0xea580c).setStrokeStyle(2, 0xfef08a)
+    this.rematchBtn = this.add.rectangle(525, 462, 180, 56, 0xea580c).setStrokeStyle(2, 0xfef08a)
       .setScrollFactor(0).setDepth(605).setInteractive({ useHandCursor: true }).setVisible(false);
-    this.rematchTxt = this.add.text(535, 440, '再来一局', { fontSize: '20px', fontStyle: 'bold', color: '#ffffff' })
+    this.rematchTxt = this.add.text(525, 462, '再来一局', { fontSize: '20px', fontStyle: 'bold', color: '#ffffff' })
       .setOrigin(0.5).setScrollFactor(0).setDepth(606).setVisible(false);
-    this.backBtn = this.add.rectangle(745, 440, 180, 56, 0x334155).setStrokeStyle(2, 0x94a3b8)
+    this.backBtn = this.add.rectangle(755, 462, 180, 56, 0x334155).setStrokeStyle(2, 0x94a3b8)
       .setScrollFactor(0).setDepth(605).setInteractive({ useHandCursor: true }).setVisible(false);
-    this.backTxt = this.add.text(745, 440, '退出大厅', { fontSize: '20px', fontStyle: 'bold', color: '#ffffff' })
+    this.backTxt = this.add.text(755, 462, '返回大厅', { fontSize: '20px', fontStyle: 'bold', color: '#ffffff' })
       .setOrigin(0.5).setScrollFactor(0).setDepth(606).setVisible(false);
 
+    this.input.keyboard?.on('keydown', e => {
+      if (e.repeat || window.sfSession?.phase !== 'match_over') return;
+      if (['Enter', 'NumpadEnter', 'Space'].includes(e.code)) {
+        e.preventDefault();
+        this.rematchBtn.emit('pointerdown');
+      } else if (e.code === 'Escape') {
+        document.getElementById('btn-leave-room').click();
+      }
+    });
     this.rematchBtn.on('pointerdown', () => {
+      if (window.sfSession?.phase !== 'match_over') return;
       sound.unlock();
       if (net.botMode || this.mySlot === 1) {
         window.sfSession.requestRematch();
         if (!net.botMode) net.sendGame({ t: 'state', s: window.sfSession.exportState() });
         this.scene.start('LobbyScene');
       } else {
+        this.rematchTxt.setText('已请求重赛…');
         net.sendGame({ t: 'rematch' });
       }
     });
@@ -166,6 +202,7 @@ export class BattleScene extends Phaser.Scene {
 
     net.on('peer_left', () => {
       this._setEndModalVisible(false);
+      window.sfSession = null;
       this.scene.start('LobbyScene');
     });
 
@@ -175,12 +212,9 @@ export class BattleScene extends Phaser.Scene {
 
       if (this.mySlot === 1) {
         if (msg.t === 'inp') {
-          this.p2RemoteInput.jx = msg.jx;
-          this.p2RemoteInput.jy = msg.jy;
-          if (msg.pr && msg.pr.length) {
-            this.p2RemoteInput.presses.push(...msg.pr);
-          }
-        } else if (msg.t === 'rematch') {
+          // Capture the stick direction of each press before a newer packet arrives.
+          sim.setInput(2, msg.jx, msg.jy, msg.pr);
+        } else if (msg.t === 'rematch' && sim.phase === 'match_over') {
           sim.requestRematch();
           net.sendGame({ t: 'state', s: sim.exportState() });
           this.scene.start('LobbyScene');
@@ -198,11 +232,13 @@ export class BattleScene extends Phaser.Scene {
           }
           const authMe = sim.fighters[2];
           const isStunned = authMe.state === 'hitstun' || authMe.state === 'blockstun' || authMe.state === 'knockdown';
-          if (isStunned) {
+          if (isStunned || authMe.state === 'attack' || authMe.state.startsWith('skill') || authMe.state === 'super') {
             this.p2PredGrace = 0;
           } else if (this.p2PredGrace > 0 && (authMe.state === 'idle' || authMe.state === 'walk' || authMe.state === 'crouch')) {
             authMe.state = this.p2PredState;
             authMe.moveId = this.p2PredMove;
+            authMe.stateTimer = prevMe.stateTimer;
+            authMe.stateDuration = prevMe.stateDuration;
             if (prevMe.y > 0) {
               authMe.y = prevMe.y;
               authMe.vy = prevMe.vy;
@@ -224,7 +260,12 @@ export class BattleScene extends Phaser.Scene {
     const groundY = this.gameData.matchConfig.groundY;
     if (ev.type === 'hit') {
       sound.playHit(ev.shake);
-      this.cameras.main.shake(ev.shake >= 9 ? 260 : (ev.shake >= 5 ? 140 : 75), ev.shake * 0.0012);
+      // Short directional recoil; repeated light hits shouldn't rattle the HUD.
+      if (ev.shake >= 5) this.cameras.main.shake(ev.shake >= 9 ? 108 : 65,
+        { x: ev.shake * 0.00052, y: ev.shake * 0.00034 });
+      const impact = this.add.sprite(ev.x, groundY - ev.y, 'spark')
+        .setScale(ev.shake >= 5 ? 5 : 3.25).setDepth(301).setBlendMode(Phaser.BlendModes.ADD);
+      impact.play('impact').once('animationcomplete', () => impact.destroy());
       const actor = this.actors[ev.target];
       if (actor) {
         actor.sprite.setTintFill(0xffffff);
@@ -234,13 +275,15 @@ export class BattleScene extends Phaser.Scene {
       sp.play('vfx_hit');
       sp.once('animationcomplete', () => sp.destroy());
 
-      const dmgTxt = this.add.text(ev.x, groundY - ev.y - 30, `-${ev.damage}`, {
+      const dmgTxt = this.add.text(ev.x + (ev.target === 2 ? 32 : -32), groundY - ev.y - 54, `-${ev.damage}`, {
         fontSize: ev.damage >= 90 ? '24px' : '18px', fontStyle: 'bold',
         color: ev.damage >= 90 ? '#facc15' : '#ffffff', stroke: '#070a14', strokeThickness: 4,
       }).setOrigin(0.5).setDepth(420);
       this.tweens.add({ targets: dmgTxt, y: dmgTxt.y - 36, alpha: 0, duration: 480, onComplete: () => dmgTxt.destroy() });
 
       if (ev.combo >= 2) {
+        this.comboTimeout?.remove();
+        this.comboTimeout = this.time.delayedCall(850, () => this.comboTxt.setVisible(false));
         this.comboTxt.setText(`${ev.combo} HIT!`).setVisible(true).setScale(1.22);
         this.tweens.add({ targets: this.comboTxt, scale: 1, duration: 110 });
       }
@@ -254,8 +297,10 @@ export class BattleScene extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(420);
       this.tweens.add({ targets: blkTxt, y: blkTxt.y - 28, alpha: 0, duration: 420, onComplete: () => blkTxt.destroy() });
     } else if (ev.type === 'sfx') {
-      if (this.mySlot === 2 && ev.slot === 2 && (ev.kind === 'whoosh' || ev.kind === 'heavy_whoosh' || ev.kind === 'jump')) {
-        return; // P2 already played 0ms local SFX
+      if (this.mySlot === 2 && ev.slot === 2 && this.predictedSound === ev.kind &&
+          this.time.now - this.predictedAt < 240) {
+        this.predictedSound = null;
+        return;
       }
       if (ev.kind === 'whoosh') sound.playWhoosh(false);
       else if (ev.kind === 'heavy_whoosh') sound.playWhoosh(true);
@@ -274,7 +319,7 @@ export class BattleScene extends Phaser.Scene {
       this.bannerTxt.setText(ev.name).setColor('#38bdf8').setVisible(true).setScale(1.15);
       this.time.delayedCall(620, () => {
         this.superDimmer.setVisible(false);
-        this.bannerTxt.setVisible(false);
+        if (window.sfSession?.phase === 'fighting') this.bannerTxt.setVisible(false);
       });
     } else if (ev.type === 'round_start') {
       this._setEndModalVisible(false);
@@ -293,15 +338,12 @@ export class BattleScene extends Phaser.Scene {
     const sim = window.sfSession;
     if (!sim) return;
 
+    this.controls.setEnabled(sim.phase !== 'match_over');
     const myInp = this.controls.consumeInput();
 
     if (net.botMode || this.mySlot === 1) {
       // Host / Solo Authoritative simulation at full 60fps
       sim.setInput(1, myInp.jx, myInp.jy, myInp.presses);
-      if (!net.botMode) {
-        const remotePresses = this.p2RemoteInput.presses.splice(0, this.p2RemoteInput.presses.length);
-        sim.setInput(2, this.p2RemoteInput.jx, this.p2RemoteInput.jy, remotePresses);
-      }
       const evs = sim.step(dt);
       for (const ev of evs) this._handleEvent(ev);
 
@@ -319,21 +361,24 @@ export class BattleScene extends Phaser.Scene {
         const me = sim.fighters[2];
         const c = this.charMap[me.charId] || this.gameData.characters[0];
 
-        if (me.y > 0 || me.vy !== 0) {
+        if (this.p2PredGrace > 0 && me.state === 'attack') me.stateTimer += dt;
+        if (!sim.hitstopTimer && (me.y > 0 || me.vy !== 0)) {
           me.y = Math.max(0, me.y + me.vy * dt);
           me.vy -= this.gameData.matchConfig.gravity * dt;
           if (me.y <= 0) { me.y = 0; me.vy = 0; }
         }
 
         // Instant 0ms local feedback on P2's own movement, jump, crouch, and attack sounds!
-        if (me.state === 'idle' || me.state === 'walk' || me.state === 'crouch') {
-          if (myInp.jy < -0.45 && me.y <= 0) {
+        if (!sim.hitstopTimer && ['idle', 'walk', 'crouch', 'block_crouch'].includes(me.state)) {
+          if (myInp.jy < -0.45 && me.y <= 0 && !myInp.presses.length) {
             me.y = 4;
             me.vy = c.jumpVy;
             me.state = 'jump';
             this.p2PredGrace = 0.12;
             this.p2PredState = 'jump';
             this.p2PredMove = '';
+            this.predictedSound = 'jump';
+            this.predictedAt = time;
             sound.playJump();
           } else if (myInp.jy > 0.45) {
             me.state = 'crouch';
@@ -345,6 +390,7 @@ export class BattleScene extends Phaser.Scene {
             me.state = 'idle';
           }
           if (myInp.presses.includes('lp')) {
+            me.stateTimer = 0;
             me.state = 'attack';
             me.moveId = 'lp';
             this.p2PredGrace = 0.12;
@@ -352,12 +398,19 @@ export class BattleScene extends Phaser.Scene {
             this.p2PredMove = 'lp';
             sound.playWhoosh(false);
           } else if (myInp.presses.includes('hk')) {
+            me.stateTimer = 0;
             me.state = 'attack';
             me.moveId = myInp.jy > 0.45 ? 'sweep' : 'hk';
             this.p2PredGrace = 0.14;
             this.p2PredState = 'attack';
             this.p2PredMove = me.moveId;
             sound.playWhoosh(true);
+          }
+          if (me.state === 'attack') {
+            this.predictedSound = me.moveId === 'lp' ? 'whoosh' : 'heavy_whoosh';
+            this.predictedAt = time;
+            const m = c[me.moveId];
+            me.stateDuration = m.startup + m.active + m.recovery;
           }
         }
         net.sendGame({ t: 'inp', jx: myInp.jx, jy: myInp.jy, pr: myInp.presses });
@@ -374,43 +427,37 @@ export class BattleScene extends Phaser.Scene {
     const groundY = cfg.groundY;
 
     const camCenter = Phaser.Math.Clamp((f1.x + f2.x) / 2, 640, cfg.worldWidth - 640);
-    this.cameras.main.scrollX = Phaser.Math.Linear(this.cameras.main.scrollX, camCenter - 640, 0.25);
+    const cam = this.cameras.main;
+    cam.scrollX = Phaser.Math.Linear(cam.scrollX, camCenter - 640, 1 - Math.exp(-16 * dt));
+    // Raise the playfield on phones so both thumbs stay below the fighters.
+    const lift = this.controls.touchVisible ? 168 : 0;
+    if (this.lift !== lift) {
+      this.lift = lift;
+      cam.setBounds(0, 0, cfg.worldWidth, 720 + lift);
+      cam.scrollY = lift;
+      this.sky.setTexture(lift ? 'sky_touch' : 'bg_arena').setY(lift);
+      this.deck.setY(lift).setScale(1, 1 - lift / 548);
+    }
+    this.motes.forEach((dot, i) => {
+      const age = (i * 0.37 + time * 0.00016) % 1;
+      dot.setY(560 - age * 275).setAlpha(Math.sin(age * Math.PI) * 0.68);
+    });
 
     for (const slot of [1, 2]) {
       const f = sim.fighters[slot];
       const a = this.actors[slot];
+      drawPose(a, f, time, sim.hitstopTimer > 0);
       a.sprite.setPosition(f.x, groundY - f.y);
+      a.swipe.setPosition(f.x, groundY - f.y);
+      a.reflection.setFrame(a.sprite.frame.name).setFlipX(f.facing < 0)
+        .setPosition(f.x, groundY + 3 + f.y * 0.35).setAlpha(Math.max(0, 0.17 - f.y / 680));
       a.sprite.setFlipX(f.facing < 0);
 
       const sc = Math.max(0.45, 1.0 - f.y / 320);
       a.shadow.setPosition(f.x, groundY + 6).setScale(sc);
       a.idRing.setPosition(f.x, groundY + 6).setScale(sc);
       a.armorGlow.setPosition(f.x, groundY - f.y - 68).setVisible(f.armorTimer > 0);
-      a.sprite.setAlpha(f.invTimer > 0 ? (Math.sin(time * 0.05) > 0 ? 0.45 : 0.95) : 1);
-
-      let anim = `${a.cfg.spriteKey}_idle`;
-      if (f.state === 'walk') anim = `${a.cfg.spriteKey}_walk`;
-      else if (f.state === 'crouch') anim = `${a.cfg.spriteKey}_crouch`;
-      else if (f.state === 'block_stand') anim = `${a.cfg.spriteKey}_block_stand`;
-      else if (f.state === 'block_crouch') anim = `${a.cfg.spriteKey}_block_crouch`;
-      else if (f.state === 'blockstun') anim = (f.input && f.input.jy > 0.45) ? `${a.cfg.spriteKey}_block_crouch` : `${a.cfg.spriteKey}_block_stand`;
-      else if (f.state === 'jump') anim = `${a.cfg.spriteKey}_jump`;
-      else if (f.state === 'attack') {
-        if (f.moveId === 'airAtk') anim = `${a.cfg.spriteKey}_air_atk`;
-        else if (f.moveId === 'hk') anim = `${a.cfg.spriteKey}_hk`;
-        else if (f.moveId === 'sweep') anim = `${a.cfg.spriteKey}_sweep`;
-        else anim = `${a.cfg.spriteKey}_lp`;
-      } else if (f.state === 'skill1') anim = `${a.cfg.spriteKey}_skill1`;
-      else if (f.state === 'skill2') anim = `${a.cfg.spriteKey}_skill2`;
-      else if (f.state === 'super') anim = `${a.cfg.spriteKey}_super`;
-      else if (f.state === 'hitstun') anim = `${a.cfg.spriteKey}_hit`;
-      else if (f.state === 'knockdown') anim = `${a.cfg.spriteKey}_knockdown`;
-      else if (f.state === 'getup') anim = `${a.cfg.spriteKey}_getup`;
-
-      if (a.lastAnim !== anim) {
-        a.lastAnim = anim;
-        a.sprite.play(anim, true);
-      }
+      a.sprite.setAlpha(f.invTimer > 0 ? 0.86 + Math.sin(time * 0.045) * 0.12 : 1);
 
       const hpHud = this.hudPlayers[slot];
       const ratio = Phaser.Math.Clamp(f.hp / f.maxHp, 0, 1);
@@ -453,7 +500,7 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    this.timerTxt.setText(String(sim.roundTimer)).setColor(sim.roundTimer <= 10 ? '#f43f5e' : '#f8fafc');
+    this.timerTxt.setText(String(Math.ceil(sim.roundTimer))).setColor(sim.roundTimer <= 10 ? '#f43f5e' : '#f8fafc');
     this.roundBadge.setText(`第 ${sim.roundNum} 局 · BO3`);
     this.p1Dots.forEach((d, i) => d.setFillStyle(i < sim.p1Wins ? 0x38bdf8 : 0x334155));
     this.p2Dots.forEach((d, i) => d.setFillStyle(i < sim.p2Wins ? 0xf43f5e : 0x334155));
@@ -482,6 +529,8 @@ export class BattleScene extends Phaser.Scene {
   }
 
   _setEndModalVisible(v) {
+    this.controls.setEnabled(!v);
+    this.endKeys.setVisible(!this.controls.touchVisible);
     this.endModal.setVisible(v);
     this.rematchBtn.setVisible(v);
     this.rematchTxt.setVisible(v);

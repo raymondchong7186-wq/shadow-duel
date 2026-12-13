@@ -1,240 +1,294 @@
-// Street Fighter 2.0 Dual Controls: Left/Right Walk(Back=Block), Up=Jump, Down=Crouch + 5 Right Buttons + Reversal
 import { sound } from './audio.js';
+
+// Positions are in the 1280 × 720 game viewport, shared by drawing and hit tests.
+// Each action keeps the same accent on its arcade button and keyboard cap.
+const ACTIONS = [
+  { id: 'lp', key: 'J', x: 1052, y: 630, r: 56, color: 0x57d7ff, base: 0x075484, width: 128 },
+  { id: 'hk', key: 'K', x: 1182, y: 615, r: 57, color: 0xffa35c, base: 0x8c3419, width: 150 },
+  { id: 's1', key: 'U', x: 913, y: 510, r: 50, color: 0xb5a2ff, base: 0x4c349f, width: 188 },
+  { id: 's2', key: 'I', x: 1035, y: 492, r: 50, color: 0xff91cb, base: 0x8c245f, width: 182 },
+  { id: 'super', key: 'O', x: 1160, y: 478, r: 53, color: 0xffdb55, base: 0x865107, width: 208 },
+  { id: 'rev', key: 'SPACE', x: 922, y: 635, r: 48, color: 0x63f6cc, base: 0x076453, width: 144 },
+];
+const SKILL_LABELS = {
+  ryu_style: ['波动波', '升龙拳'],
+  ken_style: ['旋风踢', '升龙膝'],
+  chun_style: ['百裂踢', '飞燕踢'],
+  titan_style: ['冲锋拳', '贴身摔'],
+  crow_style: ['刺拳', '重勾拳'],
+};
+const MOVE = { id: 'move', key: 'WASD', color: 0xb6d4eb, base: 0x304a61, width: 186 };
+const DIRECTIONS = ['W', 'A', 'S', 'D', 'UP', 'DOWN', 'LEFT', 'RIGHT'];
+const STICK = { x: 153, y: 574, r: 105 };
+const FONT = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
 
 export class DualControls {
   constructor(scene, charCfg) {
     this.scene = scene;
-    this.charCfg = charCfg;
-    this.scene.input.addPointer(3);
-
-    this.touchVisible = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-    this.joyPointerId = null;
-    this.joyCenter = { x: 146, y: 566 };
-    this.joyRadius = 74;
-    this.jx = 0;
-    this.jy = 0;
+    this.cfg = scene.gameData.matchConfig;
+    this.char = charCfg;
+    this.shortNames = SKILL_LABELS[charCfg.id] || ['技能 1', '技能 2'];
+    this.enabled = true;
+    this.touchVisible = window.matchMedia('(pointer: coarse)').matches ||
+      (!window.matchMedia('(pointer: fine)').matches && navigator.maxTouchPoints > 0);
     this.pendingPresses = [];
-
-    this.container = scene.add.container(0, 0).setScrollFactor(0).setDepth(500);
-    this._buildTouchUI();
-    this._bindTouchEvents();
+    this.joyPointerId = null;
+    this.jx = this.jy = 0;
+    this.flashUntil = {};
+    this.root = scene.add.container(0, 0).setScrollFactor(0).setDepth(500);
+    this.pad = scene.add.container(0, 0);
+    this.bar = scene.add.container(0, 0);
+    this.root.add([this.pad, this.bar]);
+    this._buildPad();
+    this._buildBar();
+    this._setMode(this.touchVisible);
+    this._bindTouch();
     this._bindKeyboard();
-    this._applyVisibility();
+
+    scene.game.events.on('blur', this._resetInput, this);
+    scene.events.once('shutdown', () => {
+      scene.game.events.off('blur', this._resetInput, this);
+    });
   }
 
-  _buildTouchUI() {
-    const cx = this.joyCenter.x;
-    const cy = this.joyCenter.y;
+  _text(x, y, text, size, color = '#ffffff', align = 0.5) {
+    return this.scene.add.text(x, y, text, {
+      fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color,
+      stroke: '#050c1e', strokeThickness: size >= 18 ? 3 : 2,
+    }).setOrigin(align, 0.5);
+  }
 
-    this.joyRing = this.scene.add.circle(cx, cy, this.joyRadius, 0x0f172a, 0.45)
-      .setStrokeStyle(3, 0x94a3b8, 0.78);
-    this.joyGuide = this.scene.add.text(cx, cy - this.joyRadius - 14, '上跳 · 下蹲 · 拉后防御', {
-      fontSize: '12px', fontStyle: 'bold', color: '#cbd5e1', stroke: '#070a14', strokeThickness: 3,
-    }).setOrigin(0.5);
-    this.joyKnob = this.scene.add.circle(cx, cy, 30, 0x38bdf8, 0.82)
-      .setStrokeStyle(2, 0xffffff, 0.92);
-
-    this.container.add([this.joyRing, this.joyGuide, this.joyKnob]);
-
-    const shortName = (s) => (s || '').slice(0, 4);
-    const defs = [
-      { id: 'lp', x: 1020, y: 586, r: 46, color: 0x0284c7, title: '快 拳', sub: '抢招' },
-      { id: 'hk', x: 1146, y: 580, r: 48, color: 0xea580c, title: '慢踢/扫', sub: '蹲按扫腿' },
-      { id: 's1', x: 1012, y: 472, r: 38, color: 0x7c3aed, title: shortName(this.charCfg.skill1.name), sub: '技能1' },
-      { id: 's2', x: 1126, y: 462, r: 38, color: 0xdb2777, title: shortName(this.charCfg.skill2.name), sub: '技能2' },
-      { id: 'super', x: 1212, y: 492, r: 40, color: 0xca8a04, title: '大 招', sub: '满4气' },
-      { id: 'rev', x: 912, y: 540, r: 34, color: 0x0d9488, title: '震 开', sub: '1气解围' },
-    ];
+  _buildPad() {
+    const add = this.scene.add;
+    const { x, y, r } = STICK;
+    this.guide = this._text(x, y - r - 28, '', 22, '#a5f3fc');
+    this.knob = add.circle(x, y, 31, 0x0e91c4).setStrokeStyle(4, 0xf0faff);
+    this.pad.add([
+      add.circle(x, y, r + 8, 0x31c6ff, 0.22),
+      add.circle(x, y, r, 0x07152f, 0.91).setStrokeStyle(4, 0x79e5ff),
+      add.circle(x, y, 57, 0x123453).setStrokeStyle(2, 0x337593),
+      this.guide, this.knob,
+      this._text(x, y - 80, '▲ 跳', 23), this._text(x, y + 80, '▼ 蹲', 23),
+      this._text(x - 81, y, '◀', 26), this._text(x + 81, y, '▶', 26),
+    ]);
 
     this.buttons = {};
-    for (const d of defs) {
-      const bg = this.scene.add.circle(d.x, d.y, d.r, d.color, 0.80)
-        .setStrokeStyle(3, 0xf8fafc, 0.88);
-      const cdMask = this.scene.add.circle(d.x, d.y, d.r - 2, 0x020617, 0.72).setVisible(false);
-      const txt = this.scene.add.text(d.x, d.y - 4, d.title, {
-        fontSize: (d.id === 'lp' || d.id === 'hk') ? '18px' : '13px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      }).setOrigin(0.5);
-      const subTxt = this.scene.add.text(d.x, d.y + 15, d.sub, {
-        fontSize: '10px', color: '#e2e8f0',
-      }).setOrigin(0.5);
-      const cdTxt = this.scene.add.text(d.x, d.y, '', {
-        fontSize: '17px', fontStyle: 'bold', color: '#fde047',
-      }).setOrigin(0.5).setVisible(false);
-
-      this.container.add([bg, cdMask, txt, subTxt, cdTxt]);
-      this.buttons[d.id] = { ...d, bg, cdMask, txt, subTxt, cdTxt, pointerId: null };
+    for (const d of ACTIONS) {
+      const group = add.container(d.x, d.y);
+      const glow = add.circle(0, 0, d.r + 9, d.color, 0.22);
+      const face = add.circle(0, 0, d.r, d.base, 0.96).setStrokeStyle(4, d.color);
+      const title = this._text(0, -10, '', 23);
+      const note = this._text(0, 17, '', 17, '#ffffff');
+      group.add([
+        glow, add.circle(0, 4, d.r + 3, 0x020617, 0.94), face,
+        add.circle(0, 0, d.r - 6, 0, 0).setStrokeStyle(2, 0xffffff, 0.26),
+        title, note,
+      ]);
+      this.pad.add(group);
+      this.buttons[d.id] = { group, glow, face, title, note, pointers: new Set() };
     }
   }
 
-  _bindTouchEvents() {
-    this.scene.input.on('pointerdown', (pointer) => {
+  _buildBar() {
+    const add = this.scene.add;
+    const entries = [MOVE, ...ACTIONS];
+    const width = entries.reduce((sum, d) => sum + d.width, 0);
+    const y = 671;
+    this.bar.add(add.rectangle(640, y, width + 14, 72, 0x050c1c, 0.91)
+      .setStrokeStyle(2, 0x536680));
+    let x = 640 - width / 2;
+    this.slots = {};
+    for (const d of entries) {
+      const w = d === MOVE ? 70 : d.id === 'rev' ? 56 : 38;
+      const cap = add.rectangle(x + 12 + w / 2, y, w, 38, d.base, 0.8)
+        .setStrokeStyle(2, d.color);
+      const key = this._text(cap.x, y, d.id === 'rev' ? '空格' : d.key, w === 38 ? 22 : 17);
+      const title = this._text(x + w + 23, y - 11, '', 18, '#f8fafc', 0);
+      const note = this._text(x + w + 23, y + 13, '', 15, '#bdd1eb', 0);
+      const rail = add.rectangle(x + 7, y + 31, d.width - 14, 3, d.color).setOrigin(0, 0.5);
+      this.bar.add([cap, key, title, note, rail]);
+      this.slots[d.id] = { cap, title, note, rail };
+      x += d.width;
+    }
+  }
+
+  _setMode(touch) {
+    this.touchVisible = touch;
+    this.pad.setVisible(touch);
+    this.bar.setVisible(!touch);
+  }
+
+  _resetInput() {
+    this.pendingPresses.length = 0;
+    this.flashUntil = {};
+    this.joyPointerId = null;
+    this.jx = this.jy = 0;
+    this.knob.setPosition(STICK.x, STICK.y);
+    for (const b of Object.values(this.buttons)) b.pointers.clear();
+  }
+
+  setEnabled(enabled) {
+    if (this.enabled === enabled) return;
+    this.enabled = enabled;
+    this.root.setVisible(enabled);
+    if (!enabled) this._resetInput();
+  }
+
+  _press(id) {
+    this.flashUntil[id] = this.scene.time.now + 100;
+    this.pendingPresses.push(id);
+  }
+
+  _bindTouch() {
+    const input = this.scene.input;
+    // Phaser's game config already allocates four pointers across all scenes.
+    input.on('pointerdown', p => {
+      if (!this.enabled || !p.wasTouch) return;
       sound.unlock();
       if (!this.touchVisible) {
-        this.touchVisible = true;
-        this._applyVisibility();
+        this.jx = this.jy = 0;
+        this._setMode(true);
       }
-      const x = pointer.x;
-      const y = pointer.y;
-
-      for (const id of Object.keys(this.buttons)) {
-        const b = this.buttons[id];
-        if (Math.hypot(x - b.x, y - b.y) <= b.r + 14) {
-          b.pointerId = pointer.id;
-          b.bg.setScale(0.90);
-          this.pendingPresses.push(id);
-          return;
+      // Allow a generous margin, resolving shared edges by nearest centre.
+      let nearest = null;
+      let distance = Infinity;
+      for (const d of ACTIONS) {
+        const dist = Math.hypot(p.x - d.x, p.y - d.y);
+        if (dist <= d.r + 18 && dist < distance) {
+          nearest = d;
+          distance = dist;
         }
       }
-
-      if (this.joyPointerId === null && x < 500 && y > 300) {
-        this.joyPointerId = pointer.id;
-        this._updateJoystick(x, y);
+      if (nearest) {
+        this.buttons[nearest.id].pointers.add(p.id);
+        this._press(nearest.id);
+      } else if (this.joyPointerId === null && p.x < 415 && p.y > 335) {
+        this.joyPointerId = p.id;
+        this._updateStick(p);
       }
     });
-
-    this.scene.input.on('pointermove', (pointer) => {
-      if (pointer.id === this.joyPointerId && pointer.isDown) {
-        this._updateJoystick(pointer.x, pointer.y);
-      }
+    input.on('pointermove', p => {
+      if (p.id === this.joyPointerId && p.isDown) this._updateStick(p);
     });
-
-    const release = (pointer) => {
-      if (pointer.id === this.joyPointerId) {
+    const release = p => {
+      if (p.id === this.joyPointerId) {
         this.joyPointerId = null;
-        this.jx = 0;
-        this.jy = 0;
-        this.joyKnob.setPosition(this.joyCenter.x, this.joyCenter.y);
+        this.jx = this.jy = 0;
+        this.knob.setPosition(STICK.x, STICK.y);
       }
-      for (const id of Object.keys(this.buttons)) {
-        const b = this.buttons[id];
-        if (b.pointerId === pointer.id) {
-          b.pointerId = null;
-          b.bg.setScale(1.0);
-        }
-      }
+      for (const b of Object.values(this.buttons)) b.pointers.delete(p.id);
     };
-
-    this.scene.input.on('pointerup', release);
-    this.scene.input.on('pointerupoutside', release);
+    input.on('pointerup', release);
+    input.on('pointerupoutside', release);
   }
 
-  _updateJoystick(px, py) {
-    const dx = px - this.joyCenter.x;
-    const dy = py - this.joyCenter.y;
+  _updateStick(p) {
+    const dx = p.x - STICK.x;
+    const dy = p.y - STICK.y;
     const dist = Math.hypot(dx, dy);
-    const maxR = this.joyRadius - 10;
-    const clamped = Math.min(dist, maxR);
-    const angle = Math.atan2(dy, dx);
-
-    this.joyKnob.setPosition(
-      this.joyCenter.x + Math.cos(angle) * clamped,
-      this.joyCenter.y + Math.sin(angle) * clamped
-    );
-
-    if (dist < this.joyRadius * 0.16) {
-      this.jx = 0;
-      this.jy = 0;
-    } else {
-      this.jx = Math.cos(angle);
-      this.jy = Math.sin(angle);
-    }
+    // Snap shallow angles to cardinal directions so walking doesn't cause stray jumps.
+    this.jx = dist > 17 && Math.abs(dx) > dist * 0.35 ? Math.sign(dx) : 0;
+    this.jy = dist > 17 && Math.abs(dy) > dist * 0.5 ? Math.sign(dy) : 0;
+    const factor = 45 / Math.max(45, dist);
+    this.knob.setPosition(STICK.x + dx * factor, STICK.y + dy * factor);
   }
 
   _bindKeyboard() {
     const kb = this.scene.input.keyboard;
     if (!kb) return;
-    this.keys = kb.addKeys({
-      w: Phaser.Input.Keyboard.KeyCodes.W,
-      s: Phaser.Input.Keyboard.KeyCodes.S,
-      a: Phaser.Input.Keyboard.KeyCodes.A,
-      d: Phaser.Input.Keyboard.KeyCodes.D,
-      up: Phaser.Input.Keyboard.KeyCodes.UP,
-      down: Phaser.Input.Keyboard.KeyCodes.DOWN,
-      left: Phaser.Input.Keyboard.KeyCodes.LEFT,
-      right: Phaser.Input.Keyboard.KeyCodes.RIGHT,
-      j: Phaser.Input.Keyboard.KeyCodes.J,
-      k: Phaser.Input.Keyboard.KeyCodes.K,
-      u: Phaser.Input.Keyboard.KeyCodes.U,
-      i: Phaser.Input.Keyboard.KeyCodes.I,
-      o: Phaser.Input.Keyboard.KeyCodes.O,
-      space: Phaser.Input.Keyboard.KeyCodes.SPACE,
-    });
-
-    const mapPress = (kObj, id) => {
-      kObj.on('down', () => {
+    const names = [...DIRECTIONS, ...ACTIONS.map(d => d.key)];
+    const codes = names.map(k => Phaser.Input.Keyboard.KeyCodes[k]);
+    const owned = codes.filter(code => !kb.getCaptures().includes(code));
+    this.keys = kb.addKeys(names.join(','), true, false);
+    this.scene.events.once('shutdown', () => kb.removeCapture(owned));
+    for (const k of names) {
+      const action = ACTIONS.find(d => d.key === k);
+      this.keys[k].on('down', () => {
+        if (!this.enabled) return;
         sound.unlock();
         if (this.touchVisible) {
-          this.touchVisible = false;
-          this._applyVisibility();
+          this._resetInput();
+          this._setMode(false);
         }
-        this.pendingPresses.push(id);
+        if (action) this._press(action.id);
       });
-    };
-
-    mapPress(this.keys.j, 'lp');
-    mapPress(this.keys.k, 'hk');
-    mapPress(this.keys.u, 's1');
-    mapPress(this.keys.i, 's2');
-    mapPress(this.keys.o, 'super');
-    mapPress(this.keys.space, 'rev');
-  }
-
-  _applyVisibility() {
-    this.container.setVisible(this.touchVisible);
+    }
   }
 
   consumeInput() {
-    let kx = 0;
-    let ky = 0;
-    if (this.keys) {
-      if (this.keys.a.isDown || this.keys.left.isDown) kx -= 1;
-      if (this.keys.d.isDown || this.keys.right.isDown) kx += 1;
-      if (this.keys.w.isDown || this.keys.up.isDown) ky -= 1;
-      if (this.keys.s.isDown || this.keys.down.isDown) ky += 1;
+    if (!this.enabled) return { jx: 0, jy: 0, presses: [] };
+    if (!this.touchVisible && this.keys) {
+      const k = this.keys;
+      this.jx = Number(k.D.isDown || k.RIGHT.isDown) - Number(k.A.isDown || k.LEFT.isDown);
+      this.jy = Number(k.S.isDown || k.DOWN.isDown) - Number(k.W.isDown || k.UP.isDown);
     }
-    const outJx = this.joyPointerId !== null ? this.jx : kx;
-    const outJy = this.joyPointerId !== null ? this.jy : ky;
-    const presses = this.pendingPresses.splice(0, this.pendingPresses.length);
-    return { jx: outJx, jy: outJy, presses };
+    return { jx: this.jx, jy: this.jy, presses: this.pendingPresses.splice(0) };
   }
 
-  updateVisualState(myFighter, time) {
-    if (!myFighter) return;
-
-    const setCd = (btn, cdVal) => {
-      if (cdVal > 0) {
-        btn.cdMask.setVisible(true);
-        btn.cdTxt.setVisible(true).setText(String(Math.ceil(cdVal)));
-        btn.bg.setAlpha(0.45);
-      } else {
-        btn.cdMask.setVisible(false);
-        btn.cdTxt.setVisible(false);
-        btn.bg.setAlpha(0.85);
-      }
-    };
-
-    setCd(this.buttons.s1, myFighter.s1Cd);
-    setCd(this.buttons.s2, myFighter.s2Cd);
-
-    // Crouch changes HK label to Sweep
-    this.buttons.hk.txt.setText(this.jy > 0.45 || (this.keys && (this.keys.s.isDown || this.keys.down.isDown)) ? '下扫腿' : '慢踢/扫');
-
-    const bars = Math.floor(myFighter.energy / 25);
-    const superReady = myFighter.energy >= 100;
-    this.buttons.super.subTxt.setText(superReady ? '已满4气' : `${bars}/4气`);
-    if (superReady) {
-      const pulse = 1 + Math.sin(time * 0.01) * 0.07;
-      this.buttons.super.bg.setAlpha(0.95).setScale(pulse).setStrokeStyle(4, 0xfef08a, 1);
-      this.buttons.super.cdMask.setVisible(false);
+  _show(d, title, note, fraction = 1, ready = true) {
+    const pressed = this.scene.time.now < this.flashUntil[d.id] ||
+      (this.touchVisible ? this.buttons[d.id].pointers.size > 0 :
+        d === MOVE ? this.jx || this.jy : this.keys?.[d.key].isDown);
+    const view = this.touchVisible ? this.buttons[d.id] : this.slots[d.id];
+    view.title.setText(title);
+    view.note.setText(note);
+    const color = ready ? '#d7faff' : '#ffdf8d';
+    if (view.note.style.color !== color) view.note.setColor(color);
+    if (this.touchVisible) {
+      view.group.setScale(pressed ? 0.92 : 1);
+      view.face.setFillStyle(pressed ? d.color : ready ? d.base : 0x17243a, 0.96)
+        .setStrokeStyle(pressed ? 6 : 4, pressed ? 0xffffff : d.color);
+      view.glow.setAlpha(pressed ? 0.65 : d.id === 'super' && ready ? 0.48 : 0.22);
     } else {
-      this.buttons.super.bg.setAlpha(0.35).setScale(1).setStrokeStyle(2, 0x94a3b8, 0.5);
-      this.buttons.super.cdMask.setVisible(true);
+      view.cap.setFillStyle(pressed ? d.color : ready ? d.base : 0x17243a)
+        .setStrokeStyle(2, pressed ? 0xffffff : d.color);
+      view.rail.setScale(Math.max(0, Math.min(1, fraction)), 1).setAlpha(pressed || ready ? 1 : 0.65);
     }
+  }
 
-    const revReady = myFighter.energy >= 25;
-    this.buttons.rev.bg.setAlpha(revReady ? 0.90 : 0.30);
-    this.buttons.rev.cdMask.setVisible(!revReady);
+  updateVisualState(f) {
+    if (!f || !this.enabled) return;
+    // Keep the controls fixed to the screen through camera zoom and camera pan.
+    const cam = this.scene.cameras.main;
+    const inv = 1 / cam.zoom;
+    this.root.setScale(inv).setPosition(cam.width * cam.originX * (1 - inv), cam.height * cam.originY * (1 - inv));
+    const touch = this.touchVisible;
+    const back = f.facing < 0 ? '拉后防 ▶' : '◀ 拉后防';
+    if (touch) this.guide.setText(back);
+    else this._show(MOVE, '移动跳蹲', back);
+    const crouch = this.jy > 0.45;
+    const bars = Math.floor(f.energy / this.cfg.energyPerBar);
+    const cost = this.cfg.driveReversalCost;
+    const full = f.energy >= this.char.super.cost;
+    for (const d of ACTIONS) {
+      switch (d.id) {
+        case 'lp':
+          this._show(d, '快拳', '抢招');
+          break;
+        case 'hk':
+          this._show(d, crouch ? '扫腿' : '重踢', crouch ? '下段' : '蹲下扫腿');
+          break;
+        case 's1':
+        case 's2': {
+          const skill = d.id === 's1' ? this.char.skill1 : this.char.skill2;
+          const cd = d.id === 's1' ? f.s1Cd : f.s2Cd;
+          const label = d.id === 's1' ? '技能 1' : '技能 2';
+          const countdown = `${(Math.ceil(cd * 10) / 10).toFixed(1)}s`;
+          const status = cd > 0 ? countdown : '就绪';
+          const short = this.shortNames[d.id === 's1' ? 0 : 1];
+          this._show(d, touch ? short : skill.name, touch ? status : `${label} · ${status}`,
+            1 - cd / skill.cooldown, cd <= 0);
+          break;
+        }
+        case 'super':
+          this._show(d, touch ? '大招' : this.char.super.name,
+            (touch ? '' : '大招 · ') + (full ? '已满气' : `${bars}/4 气`),
+            f.energy / this.char.super.cost, full);
+          break;
+        case 'rev':
+          this._show(d, '震开', f.energy >= cost ? '耗 1 气' : '需 1 气', f.energy / cost, f.energy >= cost);
+          break;
+      }
+    }
   }
 }

@@ -128,8 +128,8 @@ class WebSocketClient:
         return None
 
     def close(self):
-        if not self.closed:
-            self.closed = True
+        self.closed = True
+        if not self.writer.is_closing():
             try:
                 self.writer.close()
             except OSError:
@@ -424,6 +424,9 @@ class GameServer:
 
 
 async def main():
+    # Redirected CMD output can use CP950 even when the console is UTF-8.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     port = int(os.environ.get("PORT", "8080"))
     if "--port" in sys.argv:
         idx = sys.argv.index("--port")
@@ -439,6 +442,9 @@ async def main():
     for ip in ips:
         print(f"  手机/局域网访问: http://{ip}:{port}")
     print("=" * 60)
+    if "--open" in sys.argv:
+        import webbrowser
+        webbrowser.open(f"http://localhost:{port}/")
     async with srv:
         await srv.serve_forever()
 

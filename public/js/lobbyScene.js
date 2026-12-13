@@ -14,6 +14,9 @@ export class LobbyScene extends Phaser.Scene {
 
   preload() {
     this.load.json('gameData', '/shared/characters.json');
+    this.load.image('sky_touch', '/assets/sky_touch.png');
+    this.load.image('harbour', '/assets/harbour.png');
+    this.load.spritesheet('spark', '/assets/spark.png', { frameWidth: 32, frameHeight: 32 });
     this.load.image('bg_arena', '/assets/bg_arena.png');
     this.load.spritesheet('vfx_sheet', '/assets/vfx_sheet.png', { frameWidth: 64, frameHeight: 64 });
     const keys = ['char_ryu_style', 'char_ken_style', 'char_chun_style', 'char_titan_style', 'char_crow_style'];
@@ -56,6 +59,20 @@ export class LobbyScene extends Phaser.Scene {
       fontSize: '24px', fontStyle: 'bold', color: '#ffffff',
     }).setOrigin(0.5);
 
+    this.input.keyboard?.on('keydown', e => {
+      if (e.repeat || !this.roomReady || !window.sfSession) return;
+      if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        this.lockBtnBg.emit('pointerdown');
+        return;
+      }
+      const dir = ['ArrowLeft', 'KeyA'].includes(e.code) ? -1 :
+        ['ArrowRight', 'KeyD'].includes(e.code) ? 1 : 0;
+      if (dir) {
+        const ids = Object.keys(this.cards);
+        this.cards[ids[(ids.indexOf(this.selectedCharId) + dir + ids.length) % ids.length]].cardBg.emit('pointerdown');
+      }
+    });
+
     this.lockBtnBg.on('pointerdown', () => {
       sound.unlock();
       if (!this.roomReady) return;
@@ -78,19 +95,13 @@ export class LobbyScene extends Phaser.Scene {
       this.anims.create({ key: `${k}_block_stand`, frames: [{ key: k, frame: 10 }], frameRate: 1 });
       this.anims.create({ key: `${k}_block_crouch`, frames: [{ key: k, frame: 11 }], frameRate: 1 });
       this.anims.create({ key: `${k}_jump`, frames: [{ key: k, frame: 12 }], frameRate: 1 });
-      this.anims.create({ key: `${k}_air_atk`, frames: [{ key: k, frame: 13 }], frameRate: 1 });
-      this.anims.create({ key: `${k}_lp`, frames: this.anims.generateFrameNumbers(k, { start: 14, end: 15 }), frameRate: 18, repeat: 0 });
-      this.anims.create({ key: `${k}_hk`, frames: this.anims.generateFrameNumbers(k, { start: 16, end: 17 }), frameRate: 12, repeat: 0 });
-      this.anims.create({ key: `${k}_sweep`, frames: this.anims.generateFrameNumbers(k, { start: 18, end: 19 }), frameRate: 12, repeat: 0 });
-      this.anims.create({ key: `${k}_skill1`, frames: this.anims.generateFrameNumbers(k, { start: 20, end: 21 }), frameRate: 10, repeat: 0 });
-      this.anims.create({ key: `${k}_skill2`, frames: this.anims.generateFrameNumbers(k, { start: 22, end: 23 }), frameRate: 10, repeat: 0 });
-      this.anims.create({ key: `${k}_super`, frames: this.anims.generateFrameNumbers(k, { start: 24, end: 25 }), frameRate: 10, repeat: -1 });
       this.anims.create({ key: `${k}_hit`, frames: this.anims.generateFrameNumbers(k, { start: 26, end: 27 }), frameRate: 10, repeat: -1 });
       this.anims.create({ key: `${k}_knockdown`, frames: [{ key: k, frame: 28 }], frameRate: 1 });
       this.anims.create({ key: `${k}_getup`, frames: [{ key: k, frame: 29 }], frameRate: 1 });
       this.anims.create({ key: `${k}_victory`, frames: this.anims.generateFrameNumbers(k, { start: 30, end: 31 }), frameRate: 4, repeat: -1 });
     }
     if (!this.anims.exists('vfx_hit')) {
+      this.anims.create({ key: 'impact', frames: this.anims.generateFrameNumbers('spark', { start: 0, end: 8 }), frameRate: 42 });
       this.anims.create({ key: 'vfx_wave', frames: this.anims.generateFrameNumbers('vfx_sheet', { start: 0, end: 3 }), frameRate: 14, repeat: -1 });
       this.anims.create({ key: 'vfx_flame', frames: this.anims.generateFrameNumbers('vfx_sheet', { start: 4, end: 7 }), frameRate: 16, repeat: 0 });
       this.anims.create({ key: 'vfx_kicks', frames: this.anims.generateFrameNumbers('vfx_sheet', { start: 8, end: 11 }), frameRate: 18, repeat: 0 });
@@ -232,7 +243,7 @@ export class LobbyScene extends Phaser.Scene {
         this.lockBtnTxt.setText('已锁定 · 等对手');
       } else {
         this.lockBtnBg.setFillStyle(0xea580c, 1);
-        this.lockBtnTxt.setText('确认出战！');
+        this.lockBtnTxt.setText(navigator.maxTouchPoints ? '确认出战！' : '确认出战  ↵ Enter');
       }
     }
 

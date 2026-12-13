@@ -99,6 +99,7 @@ function bootPhaserIfNeeded() {
 }
 
 function enterSceneClean() {
+  document.activeElement?.blur();
   lobbyOverlay.classList.add('hidden');
   btnLeaveRoom.style.display = 'inline-block';
   portraitWarn.classList.add('active-in-battle');

@@ -31,13 +31,13 @@
       "jumpVx": 295,
       "jumpVy": 820,
       "spriteKey": "char_ryu_style",
-      "lp": { "name": "快拳", "startup": 0.08, "active": 0.07, "recovery": 0.13, "damage": 28, "rangeX": 88, "pushHit": 95, "pushBlock": 75, "hitstun": 0.24, "blockstun": 0.16, "hitstop": 0.04 },
-      "hk": { "name": "重踢", "startup": 0.17, "active": 0.09, "recovery": 0.34, "damage": 65, "rangeX": 122, "pushHit": 165, "pushBlock": 130, "hitstun": 0.34, "blockstun": 0.18, "hitstop": 0.07 },
-      "sweep": { "name": "下段扫腿", "startup": 0.16, "active": 0.10, "recovery": 0.42, "damage": 60, "rangeX": 130, "pushHit": 120, "pushBlock": 110, "hitstun": 0.38, "blockstun": 0.18, "hitstop": 0.07, "hitLevel": "low", "knockdown": true },
-      "airAtk": { "name": "空中飞踢", "startup": 0.09, "active": 0.24, "recovery": 0.15, "damage": 52, "rangeX": 100, "pushHit": 105, "pushBlock": 85, "hitstun": 0.30, "blockstun": 0.20, "hitstop": 0.06, "hitLevel": "overhead" },
-      "skill1": { "name": "气功波动波", "desc": "发射水平气功波远程牵制，逼迫对手防御或起跳", "cooldown": 5.5, "startup": 0.18, "recovery": 0.34, "damage": 95, "hitLevel": "mid" },
-      "skill2": { "name": "升龙破空拳", "desc": "起手短暂无敌的强势对空上勾拳，专抓跳入攻击（被防有破绽）", "cooldown": 7.5, "startup": 0.08, "recovery": 0.48, "damage": 115, "hitLevel": "mid" },
-      "super": { "name": "真空波动炮", "desc": "消耗4格气槽释放多段高速贯穿激光波（240伤）", "cost": 100, "startup": 0.22, "recovery": 0.40, "damage": 240 }
+      "lp": { "name": "快拳", "startup": 0.06, "active": 0.07, "recovery": 0.11, "damage": 28, "rangeX": 88, "pushHit": 45, "pushBlock": 35, "hitstun": 0.24, "blockstun": 0.16, "hitstop": 0.04 },
+      "hk": { "name": "重踢", "startup": 0.1, "active": 0.09, "recovery": 0.18, "damage": 65, "rangeX": 122, "pushHit": 85, "pushBlock": 62, "hitstun": 0.34, "blockstun": 0.18, "hitstop": 0.07 },
+      "sweep": { "name": "下段扫腿", "startup": 0.11, "active": 0.1, "recovery": 0.24, "damage": 60, "rangeX": 130, "pushHit": 65, "pushBlock": 53, "hitstun": 0.38, "blockstun": 0.18, "hitstop": 0.07, "hitLevel": "low", "knockdown": true },
+      "airAtk": { "name": "空中飞踢", "startup": 0.075, "active": 0.24, "recovery": 0.115, "damage": 52, "rangeX": 100, "pushHit": 32, "pushBlock": 27, "hitstun": 0.3, "blockstun": 0.2, "hitstop": 0.06, "hitLevel": "overhead" },
+      "skill1": { "name": "气功波动波", "desc": "发射水平气功波远程牵制，逼迫对手防御或起跳", "cooldown": 5.5, "startup": 0.18, "recovery": 0.25, "damage": 95, "hitLevel": "mid" },
+      "skill2": { "name": "升龙破空拳", "desc": "起手短暂无敌的强势对空上勾拳，专抓跳入攻击（被防有破绽）", "cooldown": 7.5, "startup": 0.08, "recovery": 0.39, "damage": 115, "hitLevel": "mid" },
+      "super": { "name": "真空波动炮", "desc": "消耗4格气槽释放多段高速贯穿激光波（240伤）", "cost": 100, "startup": 0.22, "recovery": 0.4, "damage": 240 }
     },
     {
       "id": "ken_style",
@@ -53,13 +53,13 @@
       "jumpVx": 315,
       "jumpVy": 830,
       "spriteKey": "char_ken_style",
-      "lp": { "name": "快拳", "startup": 0.07, "active": 0.07, "recovery": 0.12, "damage": 28, "rangeX": 86, "pushHit": 90, "pushBlock": 72, "hitstun": 0.24, "blockstun": 0.16, "hitstop": 0.04 },
-      "hk": { "name": "高回旋踢", "startup": 0.16, "active": 0.10, "recovery": 0.32, "damage": 66, "rangeX": 124, "pushHit": 160, "pushBlock": 125, "hitstun": 0.34, "blockstun": 0.18, "hitstop": 0.07 },
-      "sweep": { "name": "滑铲扫腿", "startup": 0.15, "active": 0.10, "recovery": 0.42, "damage": 58, "rangeX": 132, "pushHit": 115, "pushBlock": 105, "hitstun": 0.38, "blockstun": 0.18, "hitstop": 0.07, "hitLevel": "low", "knockdown": true },
-      "airAtk": { "name": "焰落跳踢", "startup": 0.08, "active": 0.24, "recovery": 0.15, "damage": 54, "rangeX": 102, "pushHit": 105, "pushBlock": 85, "hitstun": 0.30, "blockstun": 0.20, "hitstop": 0.06, "hitLevel": "overhead" },
-      "skill1": { "name": "烈焰旋风踢", "desc": "向前腾空旋转多段飞踢推进，适合中距离突进压制", "cooldown": 6.5, "startup": 0.15, "recovery": 0.36, "damage": 105, "hitLevel": "mid" },
-      "skill2": { "name": "火焰升龙膝", "desc": "带炽焰轨迹的爆发升空膝撞，打中击飞（被防有破绽）", "cooldown": 7.5, "startup": 0.09, "recovery": 0.48, "damage": 118, "hitLevel": "mid" },
-      "super": { "name": "红莲百裂脚", "desc": "消耗4格气槽高速火焰突进并接终结回旋爆破脚（245伤）", "cost": 100, "startup": 0.18, "recovery": 0.40, "damage": 245 }
+      "lp": { "name": "快拳", "startup": 0.055, "active": 0.07, "recovery": 0.105, "damage": 28, "rangeX": 86, "pushHit": 43, "pushBlock": 34, "hitstun": 0.24, "blockstun": 0.16, "hitstop": 0.04 },
+      "hk": { "name": "高回旋踢", "startup": 0.095, "active": 0.1, "recovery": 0.17, "damage": 66, "rangeX": 124, "pushHit": 84, "pushBlock": 60, "hitstun": 0.34, "blockstun": 0.18, "hitstop": 0.07 },
+      "sweep": { "name": "滑铲扫腿", "startup": 0.105, "active": 0.1, "recovery": 0.235, "damage": 58, "rangeX": 132, "pushHit": 63, "pushBlock": 51, "hitstun": 0.38, "blockstun": 0.18, "hitstop": 0.07, "hitLevel": "low", "knockdown": true },
+      "airAtk": { "name": "焰落跳踢", "startup": 0.07, "active": 0.24, "recovery": 0.11, "damage": 54, "rangeX": 102, "pushHit": 32, "pushBlock": 27, "hitstun": 0.3, "blockstun": 0.2, "hitstop": 0.06, "hitLevel": "overhead" },
+      "skill1": { "name": "烈焰旋风踢", "desc": "向前腾空旋转多段飞踢推进，适合中距离突进压制", "cooldown": 6.5, "startup": 0.14, "recovery": 0.31, "damage": 105, "hitLevel": "mid" },
+      "skill2": { "name": "火焰升龙膝", "desc": "带炽焰轨迹的爆发升空膝撞，打中击飞（被防有破绽）", "cooldown": 7.5, "startup": 0.09, "recovery": 0.39, "damage": 118, "hitLevel": "mid" },
+      "super": { "name": "红莲百裂脚", "desc": "消耗4格气槽高速火焰突进并接终结回旋爆破脚（245伤）", "cost": 100, "startup": 0.18, "recovery": 0.4, "damage": 245 }
     },
     {
       "id": "chun_style",
@@ -75,12 +75,12 @@
       "jumpVx": 335,
       "jumpVy": 860,
       "spriteKey": "char_chun_style",
-      "lp": { "name": "疾风掌", "startup": 0.07, "active": 0.07, "recovery": 0.11, "damage": 26, "rangeX": 86, "pushHit": 82, "pushBlock": 68, "hitstun": 0.23, "blockstun": 0.16, "hitstop": 0.035 },
-      "hk": { "name": "青岚直踢", "startup": 0.15, "active": 0.09, "recovery": 0.30, "damage": 62, "rangeX": 128, "pushHit": 155, "pushBlock": 120, "hitstun": 0.33, "blockstun": 0.18, "hitstop": 0.065 },
-      "sweep": { "name": "疾速下扫", "startup": 0.14, "active": 0.10, "recovery": 0.39, "damage": 56, "rangeX": 128, "pushHit": 110, "pushBlock": 100, "hitstun": 0.36, "blockstun": 0.18, "hitstop": 0.065, "hitLevel": "low", "knockdown": true },
-      "airAtk": { "name": "飞燕连踏", "startup": 0.07, "active": 0.25, "recovery": 0.14, "damage": 50, "rangeX": 104, "pushHit": 95, "pushBlock": 80, "hitstun": 0.30, "blockstun": 0.20, "hitstop": 0.06, "hitLevel": "overhead" },
-      "skill1": { "name": "百裂连环踢", "desc": "原地极速踢出密集腿影，近距离打中连续削血并推开", "cooldown": 6.0, "startup": 0.11, "recovery": 0.32, "damage": 102, "hitLevel": "mid" },
-      "skill2": { "name": "回旋飞燕踢", "desc": "低空前扑式回旋飞踢越过部分波并中段砸击对手", "cooldown": 7.0, "startup": 0.14, "recovery": 0.38, "damage": 108, "hitLevel": "overhead" },
+      "lp": { "name": "疾风掌", "startup": 0.05, "active": 0.07, "recovery": 0.1, "damage": 26, "rangeX": 86, "pushHit": 40, "pushBlock": 33, "hitstun": 0.23, "blockstun": 0.16, "hitstop": 0.035 },
+      "hk": { "name": "青岚直踢", "startup": 0.09, "active": 0.09, "recovery": 0.16, "damage": 62, "rangeX": 128, "pushHit": 78, "pushBlock": 58, "hitstun": 0.33, "blockstun": 0.18, "hitstop": 0.065 },
+      "sweep": { "name": "疾速下扫", "startup": 0.095, "active": 0.1, "recovery": 0.21, "damage": 56, "rangeX": 128, "pushHit": 60, "pushBlock": 48, "hitstun": 0.36, "blockstun": 0.18, "hitstop": 0.065, "hitLevel": "low", "knockdown": true },
+      "airAtk": { "name": "飞燕连踏", "startup": 0.065, "active": 0.25, "recovery": 0.1, "damage": 50, "rangeX": 104, "pushHit": 28, "pushBlock": 25, "hitstun": 0.3, "blockstun": 0.2, "hitstop": 0.06, "hitLevel": "overhead" },
+      "skill1": { "name": "百裂连环踢", "desc": "原地极速踢出密集腿影，近距离打中连续削血并推开", "cooldown": 6, "startup": 0.11, "recovery": 0.295, "damage": 102, "hitLevel": "mid" },
+      "skill2": { "name": "回旋飞燕踢", "desc": "低空前扑式回旋飞踢越过部分波并中段砸击对手", "cooldown": 7, "startup": 0.14, "recovery": 0.32, "damage": 108, "hitLevel": "overhead" },
       "super": { "name": "千裂苍蓝脚", "desc": "消耗4格气槽疾冲贴身打出暴雨般高速连踢并挑飞（235伤）", "cost": 100, "startup": 0.16, "recovery": 0.38, "damage": 235 }
     },
     {
@@ -97,12 +97,12 @@
       "jumpVx": 245,
       "jumpVy": 775,
       "spriteKey": "char_titan_style",
-      "lp": { "name": "重手拍击", "startup": 0.09, "active": 0.08, "recovery": 0.14, "damage": 32, "rangeX": 96, "pushHit": 105, "pushBlock": 80, "hitstun": 0.25, "blockstun": 0.17, "hitstop": 0.045 },
-      "hk": { "name": "铁柱重腿", "startup": 0.20, "active": 0.10, "recovery": 0.38, "damage": 74, "rangeX": 134, "pushHit": 185, "pushBlock": 145, "hitstun": 0.36, "blockstun": 0.19, "hitstop": 0.08 },
-      "sweep": { "name": "重锤扫堂腿", "startup": 0.19, "active": 0.10, "recovery": 0.45, "damage": 66, "rangeX": 136, "pushHit": 125, "pushBlock": 115, "hitstun": 0.40, "blockstun": 0.19, "hitstop": 0.08, "hitLevel": "low", "knockdown": true },
-      "airAtk": { "name": "泰山压顶", "startup": 0.11, "active": 0.26, "recovery": 0.16, "damage": 62, "rangeX": 114, "pushHit": 125, "pushBlock": 95, "hitstun": 0.32, "blockstun": 0.22, "hitstop": 0.075, "hitLevel": "overhead" },
-      "skill1": { "name": "重炮冲锋拳", "desc": "自带短暂霸体硬扛一拳向前重冲撞击，压制波升流", "cooldown": 7.5, "startup": 0.20, "recovery": 0.40, "damage": 112, "hitLevel": "mid" },
-      "skill2": { "name": "铁山贴身摔", "desc": "近距离【无视站防与蹲防】直接抓取抱摔砸地！（对空中/跳跃无效）", "cooldown": 8.0, "startup": 0.10, "recovery": 0.50, "damage": 125, "hitLevel": "grab" },
+      "lp": { "name": "重手拍击", "startup": 0.075, "active": 0.08, "recovery": 0.125, "damage": 32, "rangeX": 96, "pushHit": 49, "pushBlock": 38, "hitstun": 0.25, "blockstun": 0.17, "hitstop": 0.045 },
+      "hk": { "name": "铁柱重腿", "startup": 0.12, "active": 0.1, "recovery": 0.21, "damage": 74, "rangeX": 134, "pushHit": 95, "pushBlock": 70, "hitstun": 0.36, "blockstun": 0.19, "hitstop": 0.08 },
+      "sweep": { "name": "重锤扫堂腿", "startup": 0.125, "active": 0.1, "recovery": 0.26, "damage": 66, "rangeX": 136, "pushHit": 70, "pushBlock": 59, "hitstun": 0.4, "blockstun": 0.19, "hitstop": 0.08, "hitLevel": "low", "knockdown": true },
+      "airAtk": { "name": "泰山压顶", "startup": 0.085, "active": 0.26, "recovery": 0.13, "damage": 62, "rangeX": 114, "pushHit": 36, "pushBlock": 30, "hitstun": 0.32, "blockstun": 0.22, "hitstop": 0.075, "hitLevel": "overhead" },
+      "skill1": { "name": "重炮冲锋拳", "desc": "自带短暂霸体硬扛一拳向前重冲撞击，压制波升流", "cooldown": 7.5, "startup": 0.2, "recovery": 0.33, "damage": 112, "hitLevel": "mid" },
+      "skill2": { "name": "铁山贴身摔", "desc": "近距离【无视站防与蹲防】直接抓取抱摔砸地！（对空中/跳跃无效）", "cooldown": 8, "startup": 0.1, "recovery": 0.36, "damage": 125, "hitLevel": "grab" },
       "super": { "name": "大地崩裂重锤", "desc": "消耗4格气槽高跃蓄力重锤砸地，震翻全屏地面对手（255伤）", "cost": 100, "startup": 0.22, "recovery": 0.45, "damage": 255 }
     },
     {
@@ -119,13 +119,13 @@
       "jumpVx": 310,
       "jumpVy": 825,
       "spriteKey": "char_crow_style",
-      "lp": { "name": "高速刺拳", "startup": 0.06, "active": 0.07, "recovery": 0.11, "damage": 27, "rangeX": 94, "pushHit": 85, "pushBlock": 70, "hitstun": 0.24, "blockstun": 0.16, "hitstop": 0.035 },
-      "hk": { "name": "重勾直拳", "startup": 0.16, "active": 0.09, "recovery": 0.33, "damage": 66, "rangeX": 124, "pushHit": 165, "pushBlock": 130, "hitstun": 0.35, "blockstun": 0.18, "hitstop": 0.07 },
-      "sweep": { "name": "低身扫击", "startup": 0.15, "active": 0.10, "recovery": 0.40, "damage": 58, "rangeX": 126, "pushHit": 110, "pushBlock": 100, "hitstun": 0.38, "blockstun": 0.18, "hitstop": 0.065, "hitLevel": "low", "knockdown": true },
-      "airAtk": { "name": "跃空重砸", "startup": 0.08, "active": 0.24, "recovery": 0.15, "damage": 54, "rangeX": 100, "pushHit": 105, "pushBlock": 85, "hitstun": 0.30, "blockstun": 0.20, "hitstop": 0.06, "hitLevel": "overhead" },
-      "skill1": { "name": "闪电垫步刺拳", "desc": "极快前滑步直冲出拳，中距离突袭抢招神器", "cooldown": 6.0, "startup": 0.11, "recovery": 0.33, "damage": 98, "hitLevel": "mid" },
-      "skill2": { "name": "闪身重勾拳", "desc": "压低身位躲避飞行道具并向前猛冲重勾击飞", "cooldown": 7.5, "startup": 0.14, "recovery": 0.38, "damage": 112, "hitLevel": "mid" },
-      "super": { "name": "狂风暴雨组合拳", "desc": "消耗4格气槽疾步贴身打出7连暴风拳并以重上勾收尾（240伤）", "cost": 100, "startup": 0.17, "recovery": 0.40, "damage": 240 }
+      "lp": { "name": "高速刺拳", "startup": 0.05, "active": 0.07, "recovery": 0.1, "damage": 27, "rangeX": 94, "pushHit": 42, "pushBlock": 33, "hitstun": 0.24, "blockstun": 0.16, "hitstop": 0.035 },
+      "hk": { "name": "重勾直拳", "startup": 0.095, "active": 0.09, "recovery": 0.18, "damage": 66, "rangeX": 124, "pushHit": 85, "pushBlock": 62, "hitstun": 0.35, "blockstun": 0.18, "hitstop": 0.07 },
+      "sweep": { "name": "低身扫击", "startup": 0.1, "active": 0.1, "recovery": 0.23, "damage": 58, "rangeX": 126, "pushHit": 63, "pushBlock": 50, "hitstun": 0.38, "blockstun": 0.18, "hitstop": 0.065, "hitLevel": "low", "knockdown": true },
+      "airAtk": { "name": "跃空重砸", "startup": 0.07, "active": 0.24, "recovery": 0.11, "damage": 54, "rangeX": 100, "pushHit": 32, "pushBlock": 27, "hitstun": 0.3, "blockstun": 0.2, "hitstop": 0.06, "hitLevel": "overhead" },
+      "skill1": { "name": "闪电垫步刺拳", "desc": "极快前滑步直冲出拳，中距离突袭抢招神器", "cooldown": 6, "startup": 0.11, "recovery": 0.27, "damage": 98, "hitLevel": "mid" },
+      "skill2": { "name": "闪身重勾拳", "desc": "压低身位躲避飞行道具并向前猛冲重勾击飞", "cooldown": 7.5, "startup": 0.15, "recovery": 0.31, "damage": 112, "hitLevel": "mid" },
+      "super": { "name": "狂风暴雨组合拳", "desc": "消耗4格气槽疾步贴身打出4连暴风拳并以重上勾收尾（240伤）", "cost": 100, "startup": 0.17, "recovery": 0.4, "damage": 240 }
     }
   ]
 }

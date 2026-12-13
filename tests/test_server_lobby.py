@@ -72,7 +72,7 @@ class TestMultiRoomLobbyServer(unittest.IsolatedAsyncioTestCase):
                 "/", "/manifest.json", "/sw.js", "/css/style.css",
                 "/shared/characters.json", "/js/sfEngine.js", "/js/main.js",
                 "/js/net.js", "/js/controls.js", "/js/lobbyScene.js", "/js/battleScene.js",
-                "/assets/bg_arena.png", "/assets/vfx_sheet.png",
+                "/js/motion.js", "/assets/sky_touch.png", "/assets/harbour.png", "/assets/spark.png", "/assets/bg_arena.png", "/assets/vfx_sheet.png",
                 "/assets/char_ryu_style.png", "/assets/char_ken_style.png",
                 "/assets/char_chun_style.png", "/assets/char_titan_style.png", "/assets/char_crow_style.png",
             ):

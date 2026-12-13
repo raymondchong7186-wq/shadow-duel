@@ -58,10 +58,14 @@ class SoundEngine {
 
   playHit(shake = 2) {
     if (shake >= 9) {
-      this._tone(130, 35, 0.25, 'sawtooth', 0.22);
+      this._tone(136, 36, 0.24, 'sine', 0.32);
+      this._tone(280, 53, 0.09, 'triangle', 0.14);
+      this._noise(0.042, 3100, 0.19);
       this._noise(0.22, 600, 0.22);
     } else if (shake >= 5) {
-      this._tone(175, 48, 0.14, 'square', 0.15);
+      this._tone(175, 48, 0.16, 'sine', 0.28);
+      this._tone(355, 79, 0.055, 'triangle', 0.16);
+      this._noise(0.03, 2800, 0.16);
       this._noise(0.12, 950, 0.14);
     } else {
       this._tone(230, 80, 0.08, 'triangle', 0.13);
