@@ -5,92 +5,120 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="影界决斗" />
+  <meta name="apple-mobile-web-app-title" content="像素街霸" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#070a14" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="apple-touch-icon" href="/assets/icon-192.png" />
   <link rel="stylesheet" href="/css/style.css" />
-  <title>影界决斗 · 2D 忍术格斗</title>
+  <title>像素街霸 2.0 · STREET BRAWL</title>
 </head>
 <body>
   <div id="game-root"></div>
 
   <div id="top-util-bar">
     <button id="btn-fullscreen" class="mini-pill" type="button">全屏</button>
-    <button id="btn-ios-guide" class="mini-pill" type="button" style="display:none;">苹果全屏指引</button>
-    <button id="btn-leave-room" class="mini-pill" type="button" style="display:none;">返回大厅</button>
+    <button id="btn-leave-room" class="mini-pill" type="button" style="display:none;">退出到大厅</button>
   </div>
 
-  <!-- 房间与联机大厅浮层 -->
+  <!-- 街机对战大厅界面 -->
   <div id="lobby-overlay">
-    <div class="lobby-card">
-      <div class="title-row">
-        <div>
-          <h1 class="game-title">影界决斗 · 2D 忍术格斗</h1>
-          <div class="subtitle">三局两胜 · 每局60秒 · 2.5D纵深走位 · 4豆奥义 · 原地替身无敌反打</div>
+    <div class="lobby-shell">
+      <div class="lobby-topbar">
+        <div class="brand-wrap">
+          <h1 class="brand-title">像素街霸 2.0 · STREET BRAWL</h1>
+          <div class="brand-sub">三局两胜 · 60秒回合 · 拉后自动防/蹲防/下段扫腿 · P2P直连低延迟</div>
         </div>
-        <button id="btn-lobby-fs" class="btn btn-ghost" type="button">全屏游戏</button>
-      </div>
-
-      <div class="lobby-grid">
-        <div class="panel-box">
-          <div style="font-weight:700; font-size:15px;">双人房间号同屏开黑</div>
-          <div class="subtitle" style="margin-top:4px;">两位同学输入相同房间号即可匹配开打（支持 iOS / 安卓 / PC 互通）</div>
-          <div class="input-group">
-            <input id="room-code-input" class="room-input" type="text" maxlength="8" placeholder="输入房号如 6688" value="6688" />
-            <button id="btn-join-room" class="btn btn-primary" type="button">进入 / 创建房间</button>
+        <div class="topbar-tools">
+          <div class="online-badge"><span class="online-dot"></span><span id="online-summary">连接大厅中...</span></div>
+          <div class="nick-box">
+            <label for="nick-input">昵称</label>
+            <input id="nick-input" class="nick-input" type="text" maxlength="10" value="格斗家" />
           </div>
-          <div class="btn-row">
-            <button id="btn-random-room" class="btn btn-ghost" type="button">随机生成4位房号</button>
-            <button id="btn-bot-mode" class="btn btn-secondary" type="button">单人练习（对战AI陪练）</button>
-          </div>
-          <div id="lobby-status" class="status-banner">准备就绪：请输入房间号或点击单人练习</div>
-
-          <ul class="tips-list">
-            <li><strong>手机操控</strong>：左下角摇杆上下纵深平移/左右平移；右下角平A、技能1/2、4豆奥义、受击原地替身（0.9秒无敌）。</li>
-            <li><strong>电脑键盘</strong>：<kbd>WASD</kbd> 移动、<kbd>J</kbd> 平A、<kbd>U/I</kbd> 小技能、<kbd>O</kbd> 4豆奥义、<kbd>空格</kbd> 替身术。</li>
-          </ul>
-        </div>
-
-        <div class="panel-box qr-box">
-          <div style="font-weight:700; font-size:14px;">手机扫码同局域网开黑</div>
-          <div id="qr-canvas-wrap"></div>
-          <div id="lan-url-text" class="lan-url">正在获取局域网地址...</div>
-          <div id="ios-inline-tip" class="subtitle" style="color:#fdba74;">
-            苹果手机：用 Safari 扫码打开后，点击底部分享 →「添加到主屏幕」即实现真全屏防误触！
-          </div>
+          <button id="btn-open-qr" class="btn btn-ghost" style="padding:7px 12px; font-size:12px;" type="button">扫码邀请 / 苹果全屏</button>
+          <button id="btn-lobby-fs" class="btn btn-ghost" style="padding:7px 12px; font-size:12px;" type="button">全屏</button>
         </div>
       </div>
+
+      <div class="lobby-main">
+        <!-- 左侧：三大快速入口 -->
+        <div class="action-stack">
+          <div id="btn-bot-mode" class="arcade-card hero-solo" role="button" tabindex="0">
+            <div>
+              <div class="card-title">🥊 单人街机练习（对战 AI 陪练）</div>
+              <div class="card-desc">0ms 本地零延迟试玩 · 练习快拳抢招、蹲扫腿、防御反击与大招</div>
+            </div>
+            <span class="btn btn-cyan">立刻开练</span>
+          </div>
+
+          <div class="arcade-card hero-create">
+            <div class="card-title">🔥 创建公开对战房间</div>
+            <div class="card-desc">建好房后会立刻显示在右侧大厅列表，朋友可以直接点进来和你打</div>
+            <div class="input-row">
+              <input id="create-name-input" class="arcade-input" type="text" maxlength="16" placeholder="房名（如：宿舍PK房）" />
+              <input id="create-code-input" class="arcade-input code-style" style="max-width:110px;" type="text" maxlength="6" placeholder="房号" />
+            </div>
+            <div class="input-row">
+              <button id="btn-create-room" class="btn btn-fire" style="flex:1;" type="button">创建房间并等待挑战</button>
+              <button id="btn-random-code" class="btn btn-ghost" type="button">换房号</button>
+            </div>
+          </div>
+
+          <div class="arcade-card">
+            <div class="card-title">🔑 输暗号进入私密房间</div>
+            <div class="input-row">
+              <input id="join-code-input" class="arcade-input code-style" type="text" maxlength="8" placeholder="输入房间号如 6688" />
+              <button id="btn-join-code" class="btn btn-cyan" type="button">直接进房</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧：多房间实时大厅列表 -->
+        <div class="arcade-card rooms-panel">
+          <div class="rooms-header">
+            <div>
+              <div class="card-title">🏟️ 实时对战大厅（支持多组同时开打）</div>
+              <div class="card-desc">看到有“等待挑战”的房间，点一下直接进去开战！</div>
+            </div>
+            <button id="btn-refresh-rooms" class="btn btn-ghost" style="padding:6px 10px; font-size:12px;" type="button">刷新</button>
+          </div>
+          <div id="rooms-list" class="rooms-list">
+            <div class="empty-rooms">正在同步大厅房间列表...</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-bar">
+        <div id="lobby-status" class="status-highlight">准备就绪：可点右侧等待中的房间加入，或创建新房间！</div>
+        <div>电脑键位：<code>WASD</code> 移动/跳/蹲 · 拉后自动防 · <code>J</code>快拳 · <code>K</code>慢踢(蹲下扫腿) · <code>U/I</code>技能 · <code>O</code>大招 · <code>空格</code>震开(1气)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 扫码与苹果全屏指引弹窗 -->
+  <div id="qr-modal" class="modal-backdrop">
+    <div class="modal-card" style="text-align:center;">
+      <h3 style="margin:0 0 6px; color:#38bdf8;">手机扫码 · 邀请同学联机</h3>
+      <div id="qr-canvas-wrap"></div>
+      <div id="lan-url-text" style="font-family:monospace; color:#facc15; word-break:break-all; font-size:12px;"></div>
+      <div style="text-align:left; background:rgba(15,23,42,0.85); padding:10px 12px; border-radius:10px; margin:12px 0; color:#cbd5e1; font-size:12px;">
+        <strong style="color:#fb923c;">苹果 iPhone 真全屏防误触：</strong><br />
+        用 Safari 扫码打开后，点击底部分享图标 → <strong>「添加到主屏幕」</strong>，从桌面图标打开即可全屏横屏且防误滑退出！
+      </div>
+      <button id="btn-close-qr" class="btn btn-cyan" style="width:100%;" type="button">关闭</button>
     </div>
   </div>
 
   <!-- 竖屏旋转提醒 -->
   <div id="portrait-warning">
     <div style="font-size:44px; margin-bottom:12px;">📱↻</div>
-    <h2 style="margin:0 0 8px;">请将手机横屏握持</h2>
-    <p style="margin:0; color:#94a3b8; font-size:14px;">本游戏为横版 2D 格斗，横屏后自动全屏继续对战</p>
+    <h2 style="margin:0 0 8px;">请横屏握持手机</h2>
+    <p style="margin:0; color:#94a3b8; font-size:14px;">横屏后即自动全屏进入横版街机格斗</p>
   </div>
 
-  <!-- iOS 添加主屏幕指引弹窗 -->
-  <div id="ios-pwa-modal">
-    <div class="modal-card">
-      <h3 style="margin:0 0 10px; color:#fb923c;">苹果手机真全屏防误触设置</h3>
-      <p style="margin:0 0 8px;">由于 iPhone Safari 浏览器限制，直接点链接易触发左边缘返回退出：</p>
-      <ol style="margin:0 0 12px; padding-left:20px;">
-        <li>确认「系统设置 → 隐私与安全性 → 本地网络 → Safari」已开启。</li>
-        <li>点击 Safari 底部中间的 <strong>分享图标（方框带向上箭头）</strong>。</li>
-        <li>向下滑动点击 <strong>「添加到主屏幕」</strong>，再从手机桌面图标启动，即可全屏无地址栏畅玩！</li>
-      </ol>
-      <button id="btn-close-ios-modal" class="btn btn-primary" style="width:100%;" type="button">我知道了</button>
-    </div>
-  </div>
-
-  <!-- 优先加载本地离线 Phaser 与 QRCode 库，若不存在则自动回退 CDN -->
   <script src="/vendor/qrcode.min.js" onerror="this.onerror=null;var q=document.createElement('script');q.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';document.head.appendChild(q);"></script>
   <script src="/vendor/phaser.min.js" onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.min.js';document.head.appendChild(s);"></script>
   <script>
-    // 拦截 iOS 左右边缘 20px 侧滑返回手势，避免搓摇杆误触退出
     window.addEventListener('touchstart', function (e) {
       if (!e.touches || e.touches.length === 0) return;
       var x = e.touches[0].pageX;
@@ -100,7 +128,6 @@
         }
       }
     }, { passive: false });
-
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(function () {});
     }

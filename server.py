@@ -1,4 +1,4 @@
-"""Zero-dependency HTTP static server + RFC 6455 WebSocket authoritative room server."""
+"""Zero-dependency HTTP static server + Multi-Room Lobby, WebRTC Signaling & WebSocket Relay Server."""
 
 from __future__ import annotations
 
@@ -11,11 +11,9 @@ import os
 import socket
 import struct
 import sys
-import uuid
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional, Set, Tuple
-
-from engine import CombatRoom
+from typing import Dict, Optional, Set
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC_DIR = ROOT / "public"
@@ -53,8 +51,12 @@ class WebSocketClient:
         self.reader = reader
         self.writer = writer
         self.closed = False
+        self.nick = "街头格斗家"
         self.room_code: Optional[str] = None
-        self.slot: Optional[int] = None
+        self.slot: int = 0
+
+    async def send_json(self, obj: dict):
+        await self.send_text(json.dumps(obj, separators=(",", ":")))
 
     async def send_text(self, text: str):
         if self.closed:
@@ -100,11 +102,9 @@ class WebSocketClient:
             length = b2 & 0x7F
 
             if length == 126:
-                ext = await self.reader.readexactly(2)
-                length = struct.unpack("!H", ext)[0]
+                length = struct.unpack("!H", await self.reader.readexactly(2))[0]
             elif length == 127:
-                ext = await self.reader.readexactly(8)
-                length = struct.unpack("!Q", ext)[0]
+                length = struct.unpack("!Q", await self.reader.readexactly(8))[0]
 
             if length > 1024 * 1024:
                 self.closed = True
@@ -115,15 +115,15 @@ class WebSocketClient:
             if masked:
                 payload = bytes(b ^ mask_key[i % 4] for i, b in enumerate(payload))
 
-            if opcode == 0x8:  # Close
+            if opcode == 0x8:
                 self.closed = True
                 return None
-            if opcode == 0x9:  # Ping
+            if opcode == 0x9:
                 await self.send_pong(payload)
                 continue
-            if opcode == 0xA:  # Pong
+            if opcode == 0xA:
                 continue
-            if opcode == 0x1:  # Text
+            if opcode == 0x1:
                 return payload.decode("utf-8", errors="replace")
         return None
 
@@ -136,11 +136,33 @@ class WebSocketClient:
                 pass
 
 
+@dataclass
+class LobbyRoom:
+    code: str
+    name: str
+    p1: Optional[WebSocketClient] = None
+    p2: Optional[WebSocketClient] = None
+
+    @property
+    def player_count(self) -> int:
+        return (1 if self.p1 else 0) + (1 if self.p2 else 0)
+
+    def to_summary(self) -> dict:
+        return {
+            "code": self.code,
+            "name": self.name,
+            "count": self.player_count,
+            "status": "fighting" if self.player_count >= 2 else "waiting",
+            "p1Name": self.p1.nick if self.p1 else "",
+            "p2Name": self.p2.nick if self.p2 else "",
+        }
+
+
 class GameServer:
     def __init__(self, port: int = 8080):
         self.port = port
-        self.rooms: Dict[str, CombatRoom] = {}
-        self.room_clients: Dict[str, Set[WebSocketClient]] = {}
+        self.clients: Set[WebSocketClient] = set()
+        self.rooms: Dict[str, LobbyRoom] = {}
 
     async def handle_connection(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         try:
@@ -232,6 +254,10 @@ class GameServer:
         await writer.drain()
 
         client = WebSocketClient(reader, writer)
+        self.clients.add(client)
+        await self._send_room_list(client)
+        await self._broadcast_room_list()
+
         try:
             while not client.closed:
                 raw = await client.read_message()
@@ -243,114 +269,158 @@ class GameServer:
                     continue
                 await self._dispatch_ws(client, msg)
         finally:
-            self._detach_client(client)
+            self.clients.discard(client)
+            await self._detach_client(client)
             client.close()
+            await self._broadcast_room_list()
 
     async def _dispatch_ws(self, client: WebSocketClient, msg: dict):
         mtype = msg.get("type")
 
+        if mtype == "ping":
+            await client.send_json({"type": "pong"})
+            return
+
+        if mtype == "set_nick":
+            nick = str(msg.get("nick", "")).strip()[:12]
+            if nick:
+                client.nick = nick
+                await self._broadcast_room_list()
+            return
+
+        if mtype == "list_rooms":
+            await self._send_room_list(client)
+            return
+
         if mtype == "join_room":
-            self._detach_client(client)
-            bot_mode = bool(msg.get("botMode", False))
-            if bot_mode:
-                code = f"BOT-{uuid.uuid4().hex[:6]}"
-            else:
-                code = str(msg.get("roomCode", "")).strip().upper()[:8]
-                if not code:
-                    await client.send_text(json.dumps({"type": "error", "message": "请输入有效房间号"}))
-                    return
+            await self._detach_client(client)
+            nick = str(msg.get("nick", "")).strip()[:12]
+            if nick:
+                client.nick = nick
 
-            room = self.rooms.get(code)
-            if room is None:
-                room = CombatRoom(code, bot_mode=bot_mode)
-                self.rooms[code] = room
-                self.room_clients[code] = set()
-
-            slot = room.add_player()
-            if slot is None:
-                await client.send_text(json.dumps({"type": "error", "message": f"房间 {code} 已满2人"}))
+            code = str(msg.get("roomCode", "")).strip().upper()[:8]
+            if not code:
+                await client.send_json({"type": "error", "message": "请输入有效的房间号"})
                 return
 
-            client.room_code = code
-            client.slot = slot
-            self.room_clients[code].add(client)
+            room_name = str(msg.get("roomName", "")).strip()[:20] or f"{client.nick}的武馆"
+            room = self.rooms.get(code)
+            if room is None:
+                room = LobbyRoom(code=code, name=room_name, p1=client)
+                self.rooms[code] = room
+                client.room_code = code
+                client.slot = 1
+                await client.send_json({
+                    "type": "joined",
+                    "roomCode": code,
+                    "roomName": room.name,
+                    "slot": 1,
+                    "p1Name": room.p1.nick,
+                    "p2Name": "",
+                    "ready": False,
+                })
+                await self._broadcast_room_list()
+                return
 
-            await client.send_text(json.dumps({"type": "joined", "roomCode": code, "slot": slot, "botMode": bot_mode}))
-            await self._broadcast_room(code, room.snapshot())
+            if room.p1 is None:
+                room.p1 = client
+                client.room_code = code
+                client.slot = 1
+            elif room.p2 is None:
+                room.p2 = client
+                client.room_code = code
+                client.slot = 2
+            else:
+                await client.send_json({"type": "error", "message": f"房间 #{code} 已满 2 人，请选择大厅其他房间"})
+                return
 
-        elif mtype == "select_char" and client.room_code in self.rooms and client.slot:
+            ready = room.player_count == 2
+            p1_name = room.p1.nick if room.p1 else ""
+            p2_name = room.p2.nick if room.p2 else ""
+
+            await client.send_json({
+                "type": "joined",
+                "roomCode": code,
+                "roomName": room.name,
+                "slot": client.slot,
+                "p1Name": p1_name,
+                "p2Name": p2_name,
+                "ready": ready,
+            })
+
+            if ready:
+                ready_msg = {"type": "room_ready", "roomCode": code, "p1Name": p1_name, "p2Name": p2_name}
+                await room.p1.send_json(ready_msg)
+                await room.p2.send_json(ready_msg)
+
+            await self._broadcast_room_list()
+            return
+
+        if mtype == "leave_room":
+            await self._detach_client(client)
+            await self._broadcast_room_list()
+            return
+
+        # Forward WebRTC signaling or fallback WebSocket relay messages inside the room
+        if mtype in ("rtc_signal", "relay") and client.room_code in self.rooms:
             room = self.rooms[client.room_code]
-            room.select_char(client.slot, str(msg.get("charId", "")), bool(msg.get("lock", False)))
-            await self._broadcast_room(client.room_code, room.snapshot())
+            peer = room.p2 if client is room.p1 else room.p1
+            if peer and not peer.closed:
+                await peer.send_json({
+                    "type": mtype,
+                    "fromSlot": client.slot,
+                    "payload": msg.get("payload"),
+                })
 
-        elif mtype == "input" and client.room_code in self.rooms and client.slot:
-            room = self.rooms[client.room_code]
-            room.set_input(
-                client.slot,
-                float(msg.get("jx", 0.0)),
-                float(msg.get("jz", 0.0)),
-                list(msg.get("presses", [])),
-            )
-
-        elif mtype == "rematch" and client.room_code in self.rooms and client.slot:
-            room = self.rooms[client.room_code]
-            room.request_rematch(client.slot)
-            await self._broadcast_room(client.room_code, room.snapshot())
-
-        elif mtype == "leave_room":
-            self._detach_client(client)
-
-        elif mtype == "ping":
-            await client.send_text('{"type":"pong"}')
-
-    def _detach_client(self, client: WebSocketClient):
+    async def _detach_client(self, client: WebSocketClient):
         code = client.room_code
-        slot = client.slot
         client.room_code = None
-        client.slot = None
+        client.slot = 0
         if not code or code not in self.rooms:
             return
-        if code in self.room_clients:
-            self.room_clients[code].discard(client)
         room = self.rooms[code]
-        if slot:
-            room.remove_player(slot)
-        remaining = list(self.room_clients.get(code, ()))
-        if not remaining:
+        if room.p1 is client:
+            room.p1 = None
+        if room.p2 is client:
+            room.p2 = None
+
+        # Promote remaining player to P1 (host) so another player in the lobby can click in cleanly
+        survivor = room.p1 or room.p2
+        if survivor is None:
             self.rooms.pop(code, None)
-            self.room_clients.pop(code, None)
-        else:
-            asyncio.create_task(self._broadcast_room(code, room.snapshot()))
-
-    async def _broadcast_room(self, code: str, data: dict):
-        clients = list(self.room_clients.get(code, ()))
-        if not clients:
             return
-        payload = json.dumps(data, separators=(",", ":"))
-        for c in clients:
-            await c.send_text(payload)
 
-    async def game_loop(self):
-        tick_dt = 1.0 / 60.0
-        loop = asyncio.get_running_loop()
-        next_time = loop.time()
-        while True:
-            now = loop.time()
-            sleep_for = next_time - now
-            if sleep_for > 0:
-                await asyncio.sleep(sleep_for)
-            next_time += tick_dt
-            if loop.time() - next_time > 0.25:
-                next_time = loop.time()
+        room.p1 = survivor
+        room.p2 = None
+        survivor.slot = 1
+        await survivor.send_json({
+            "type": "peer_left",
+            "roomCode": code,
+            "slot": 1,
+            "p1Name": survivor.nick,
+        })
 
-            for code in list(self.rooms.keys()):
-                room = self.rooms.get(code)
-                clients = self.room_clients.get(code)
-                if not room or not clients:
-                    continue
-                if room.phase in ("char_select", "round_intro", "fighting", "round_over"):
-                    room.step(tick_dt)
-                    await self._broadcast_room(code, room.snapshot())
+    def _room_list_payload(self) -> dict:
+        room_list = sorted(
+            [r.to_summary() for r in self.rooms.values()],
+            key=lambda x: (0 if x["status"] == "waiting" else 1, x["code"]),
+        )
+        return {
+            "type": "room_list",
+            "onlineCount": len(self.clients),
+            "rooms": room_list,
+        }
+
+    async def _send_room_list(self, client: WebSocketClient):
+        await client.send_json(self._room_list_payload())
+
+    async def _broadcast_room_list(self):
+        if not self.clients:
+            return
+        text = json.dumps(self._room_list_payload(), separators=(",", ":"))
+        for c in list(self.clients):
+            if not c.closed:
+                await c.send_text(text)
 
 
 async def main():
@@ -364,18 +434,13 @@ async def main():
     srv = await asyncio.start_server(gs.handle_connection, "0.0.0.0", port)
     ips = get_lan_ips()
     print("=" * 60)
-    print("  影界决斗 (Shadow Duel) 联机服务器已启动!")
-    print(f"  本机电脑访问: http://localhost:{port}")
+    print("  街头霸王 · 像素格斗 2.0 联机大厅服务器已启动!")
+    print(f"  本机访问: http://localhost:{port}")
     for ip in ips:
-        print(f"  手机/同局域网访问: http://{ip}:{port}")
+        print(f"  手机/局域网访问: http://{ip}:{port}")
     print("=" * 60)
-
-    loop_task = asyncio.create_task(gs.game_loop())
-    try:
-        async with srv:
-            await srv.serve_forever()
-    finally:
-        loop_task.cancel()
+    async with srv:
+        await srv.serve_forever()
 
 
 if __name__ == "__main__":

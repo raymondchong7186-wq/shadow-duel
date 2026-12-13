@@ -1,4 +1,4 @@
-// Entry point: Phaser initialization, Lobby HTML overlay bindings, QR LAN display & Fullscreen/PWA UX
+// Entry point: Modern Neon Arcade Lobby, Live Multi-Room Browser, QR Invite Modal & Fullscreen/PWA UX
 import { net } from './net.js';
 import { sound } from './audio.js';
 import { renderQrCode } from './qrcode.js';
@@ -6,34 +6,53 @@ import { LobbyScene } from './lobbyScene.js';
 import { BattleScene } from './battleScene.js';
 
 const lobbyOverlay = document.getElementById('lobby-overlay');
-const roomInput = document.getElementById('room-code-input');
+const nickInput = document.getElementById('nick-input');
+const onlineSummary = document.getElementById('online-summary');
+const createNameInput = document.getElementById('create-name-input');
+const createCodeInput = document.getElementById('create-code-input');
+const joinCodeInput = document.getElementById('join-code-input');
+const roomsListEl = document.getElementById('rooms-list');
 const lobbyStatus = document.getElementById('lobby-status');
-const btnJoinRoom = document.getElementById('btn-join-room');
-const btnRandomRoom = document.getElementById('btn-random-room');
+
 const btnBotMode = document.getElementById('btn-bot-mode');
+const btnCreateRoom = document.getElementById('btn-create-room');
+const btnRandomCode = document.getElementById('btn-random-code');
+const btnJoinCode = document.getElementById('btn-join-code');
+const btnRefreshRooms = document.getElementById('btn-refresh-rooms');
 const btnLeaveRoom = document.getElementById('btn-leave-room');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnLobbyFs = document.getElementById('btn-lobby-fs');
-const btnIosGuide = document.getElementById('btn-ios-guide');
-const iosModal = document.getElementById('ios-pwa-modal');
-const btnCloseIos = document.getElementById('btn-close-ios-modal');
-const portraitWarn = document.getElementById('portrait-warning');
+const btnOpenQr = document.getElementById('btn-open-qr');
+const btnCloseQr = document.getElementById('btn-close-qr');
+const qrModal = document.getElementById('qr-modal');
 const qrWrap = document.getElementById('qr-canvas-wrap');
 const lanUrlText = document.getElementById('lan-url-text');
+const portraitWarn = document.getElementById('portrait-warning');
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isStandalone = window.navigator.standalone === true || window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches;
 
-if (isIOS && !isStandalone) {
-  btnIosGuide.style.display = 'inline-block';
+const rand4 = () => String(Math.floor(1000 + Math.random() * 9000));
+createCodeInput.value = rand4();
+
+const savedNick = localStorage.getItem('sf_nick');
+if (savedNick) nickInput.value = savedNick;
+else nickInput.value = `武者${rand4().slice(-2)}`;
+
+function getNick() {
+  const n = nickInput.value.trim().slice(0, 10) || '格斗家';
+  localStorage.setItem('sf_nick', n);
+  return n;
 }
+
+nickInput.addEventListener('change', () => {
+  net.setNick(getNick()).catch(() => {});
+});
 
 function tryEnterFullscreen() {
   sound.unlock();
   if (isIOS) {
-    if (!isStandalone) {
-      iosModal.classList.add('open');
-    }
+    if (!isStandalone) qrModal.classList.add('open');
     return;
   }
   const el = document.documentElement;
@@ -47,21 +66,23 @@ function tryEnterFullscreen() {
   }
 }
 
+function tryEnterFullscreenIfAndroid() {
+  if (!isIOS && ('ontouchstart' in window || navigator.maxTouchPoints > 0)) {
+    tryEnterFullscreen();
+  }
+}
+
 btnFullscreen.addEventListener('click', tryEnterFullscreen);
 btnLobbyFs.addEventListener('click', tryEnterFullscreen);
-btnIosGuide.addEventListener('click', () => iosModal.classList.add('open'));
-btnCloseIos.addEventListener('click', () => iosModal.classList.remove('open'));
-
-btnRandomRoom.addEventListener('click', () => {
-  roomInput.value = String(Math.floor(1000 + Math.random() * 9000));
-});
+btnOpenQr.addEventListener('click', () => qrModal.classList.add('open'));
+btnCloseQr.addEventListener('click', () => qrModal.classList.remove('open'));
+btnRandomCode.addEventListener('click', () => { createCodeInput.value = rand4(); });
 
 let phaserGame = null;
-
 function bootPhaserIfNeeded() {
   if (phaserGame) return;
   if (typeof Phaser === 'undefined') {
-    lobbyStatus.textContent = '正在加载游戏引擎，请稍候 2 秒再试...';
+    lobbyStatus.textContent = '正在加载街机引擎，请稍等 2 秒再点...';
     return;
   }
   phaserGame = new Phaser.Game({
@@ -70,79 +91,101 @@ function bootPhaserIfNeeded() {
     width: 1280,
     height: 720,
     pixelArt: true,
-    backgroundColor: '#0b1120',
-    scale: {
-      mode: Phaser.Scale.FIT,
-      autoCenter: Phaser.Scale.CENTER_BOTH,
-    },
-    input: {
-      activePointers: 4,
-    },
+    backgroundColor: '#070a14',
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+    input: { activePointers: 4 },
     scene: [LobbyScene, BattleScene],
   });
 }
 
-async function enterGameRoom(botMode) {
-  sound.unlock();
-  bootPhaserIfNeeded();
-  const code = roomInput.value.trim().toUpperCase();
-  if (!botMode && !code) {
-    lobbyStatus.textContent = '请先输入 4~8 位房间号！';
-    return;
-  }
-  lobbyStatus.textContent = botMode ? '正在启动单人 AI 练习房...' : `正在连接房间 ${code}...`;
-
-  try {
-    await net.joinRoom(code, botMode);
-  } catch {
-    lobbyStatus.textContent = '连接失败，请确认服务器已开启并处于同一局域网';
-  }
-}
-
-btnJoinRoom.addEventListener('click', () => {
-  tryEnterFullscreenIfAndroid();
-  enterGameRoom(false);
-});
-
-btnBotMode.addEventListener('click', () => {
-  tryEnterFullscreenIfAndroid();
-  enterGameRoom(true);
-});
-
-function tryEnterFullscreenIfAndroid() {
-  if (!isIOS && ('ontouchstart' in window || navigator.maxTouchPoints > 0)) {
-    tryEnterFullscreen();
-  }
-}
-
-btnLeaveRoom.addEventListener('click', () => {
-  net.leaveRoom();
-  lobbyOverlay.classList.remove('hidden');
-  btnLeaveRoom.style.display = 'none';
-  portraitWarn.classList.remove('active-in-battle');
-  lobbyStatus.textContent = '已返回大厅，可输入新房间号开战';
-  if (phaserGame) {
-    phaserGame.scene.stop('BattleScene');
-    phaserGame.scene.start('LobbyScene');
-  }
-});
-
-net.on('joined', (msg) => {
+function enterSceneClean() {
   lobbyOverlay.classList.add('hidden');
   btnLeaveRoom.style.display = 'inline-block';
   portraitWarn.classList.add('active-in-battle');
-  if (phaserGame && phaserGame.scene.isActive('BattleScene')) {
-    phaserGame.scene.stop('BattleScene');
-    phaserGame.scene.start('LobbyScene');
+  if (phaserGame && phaserGame.isBooted) {
+    if (phaserGame.scene.isActive('BattleScene')) phaserGame.scene.stop('BattleScene');
+    if (!phaserGame.scene.isActive('LobbyScene')) phaserGame.scene.start('LobbyScene');
   }
+}
+
+// 1. Solo AI Practice (0ms local)
+btnBotMode.addEventListener('click', () => {
+  sound.unlock();
+  tryEnterFullscreenIfAndroid();
+  window.sfSession = null;
+  net.botMode = true;
+  net.mySlot = 1;
+  net.p1Name = getNick();
+  net.p2Name = 'AI 陪练';
+  bootPhaserIfNeeded();
+  enterSceneClean();
+});
+
+// 2. Create Public Room (appears immediately in Lobby Room List!)
+btnCreateRoom.addEventListener('click', async () => {
+  sound.unlock();
+  tryEnterFullscreenIfAndroid();
+  const code = (createCodeInput.value.trim() || rand4()).toUpperCase();
+  const name = createNameInput.value.trim() || `${getNick()}的武馆`;
+  createCodeInput.value = code;
+  lobbyStatus.textContent = `正在创建房间 #${code}...`;
+  window.sfSession = null;
+  bootPhaserIfNeeded();
+  try {
+    await net.joinRoom(code, name, getNick());
+  } catch {
+    lobbyStatus.textContent = '连接服务器失败，请检查网络';
+  }
+});
+
+// 3. Join by secret room code
+btnJoinCode.addEventListener('click', async () => {
+  sound.unlock();
+  tryEnterFullscreenIfAndroid();
+  const code = joinCodeInput.value.trim().toUpperCase();
+  if (!code) {
+    lobbyStatus.textContent = '请输入你要加入的房间号！';
+    return;
+  }
+  lobbyStatus.textContent = `正在加入房间 #${code}...`;
+  window.sfSession = null;
+  bootPhaserIfNeeded();
+  try {
+    await net.joinRoom(code, '', getNick());
+  } catch {
+    lobbyStatus.textContent = '连接服务器失败，请检查网络';
+  }
+});
+
+btnRefreshRooms.addEventListener('click', () => {
+  net.refreshRooms().catch(() => {});
+});
+
+btnLeaveRoom.addEventListener('click', () => {
+  net.leaveRoom();
+  window.sfSession = null;
+  lobbyOverlay.classList.remove('hidden');
+  btnLeaveRoom.style.display = 'none';
+  portraitWarn.classList.remove('active-in-battle');
+  lobbyStatus.textContent = '已返回大厅，可随时点击房间加入或创建新房间';
+  if (phaserGame) {
+    phaserGame.scene.stop('BattleScene');
+    phaserGame.scene.stop('LobbyScene');
+  }
+  net.refreshRooms().catch(() => {});
+});
+
+net.on('joined', () => {
+  enterSceneClean();
 });
 
 net.on('error', (err) => {
   lobbyOverlay.classList.remove('hidden');
-  lobbyStatus.textContent = err.message || '房间加入失败';
+  lobbyStatus.textContent = err.message || '加入房间失败';
 });
 
 net.on('disconnected', () => {
+  onlineSummary.textContent = '连接断开 · 重连中...';
   if (lobbyOverlay.classList.contains('hidden')) {
     lobbyOverlay.classList.remove('hidden');
     btnLeaveRoom.style.display = 'none';
@@ -151,25 +194,94 @@ net.on('disconnected', () => {
   }
 });
 
-// Fetch public origin or LAN URL & draw scannable QR code
-async function initLanQr() {
-  const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-  if (!isLocalHost) {
-    const publicUrl = window.location.origin;
-    lanUrlText.textContent = publicUrl;
-    renderQrCode(qrWrap, publicUrl);
+// Live Multi-Room Browser Rendering
+net.on('room_list', (data) => {
+  const rooms = data.rooms || [];
+  onlineSummary.textContent = `在线 ${data.onlineCount || 1} 人 · ${rooms.length} 个房间`;
+
+  if (!rooms.length) {
+    roomsListEl.innerHTML = `
+      <div class="empty-rooms">
+        大厅暂时空着呢！<br />
+        点左边 <strong>「创建房间并等待挑战」</strong>，<br />
+        建好后朋友这里就能立刻看到并直接点进来对打！
+      </div>`;
     return;
   }
-  try {
-    const res = await fetch('/api/server-info');
-    const info = await res.json();
-    const url = (info.lanUrls && info.lanUrls[0]) || window.location.origin;
+
+  roomsListEl.innerHTML = '';
+  for (const r of rooms) {
+    const item = document.createElement('div');
+    item.className = `room-item ${r.status === 'waiting' ? 'waiting' : ''}`;
+
+    const meta = document.createElement('div');
+    meta.className = 'room-meta';
+
+    const title = document.createElement('div');
+    title.className = 'room-name';
+    title.textContent = `#${r.code} · ${r.name}`;
+
+    const players = document.createElement('div');
+    players.className = 'room-players';
+    players.textContent = r.status === 'waiting'
+      ? `🟢 1/2 等待挑战 · 房主「${r.p1Name}」正在等你`
+      : `🟠 2/2 激战中 · ${r.p1Name} vs ${r.p2Name}`;
+
+    meta.appendChild(title);
+    meta.appendChild(players);
+    item.appendChild(meta);
+
+    if (r.status === 'waiting') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-emerald';
+      btn.textContent = '点击挑战 →';
+      btn.addEventListener('click', async () => {
+        sound.unlock();
+        tryEnterFullscreenIfAndroid();
+        window.sfSession = null;
+        bootPhaserIfNeeded();
+        lobbyStatus.textContent = `正在进入房间 #${r.code}...`;
+        await net.joinRoom(r.code, r.name, getNick());
+      });
+      item.appendChild(btn);
+    } else {
+      const tag = document.createElement('span');
+      tag.style.cssText = 'font-size:12px; color:#fb923c; font-weight:700;';
+      tag.textContent = '对战中';
+      item.appendChild(tag);
+    }
+
+    roomsListEl.appendChild(item);
+  }
+});
+
+async function initLobbyConnectionAndQr() {
+  const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (!isLocalHost) {
+    const url = window.location.origin;
     lanUrlText.textContent = url;
     renderQrCode(qrWrap, url);
+  } else {
+    try {
+      const res = await fetch('/api/server-info');
+      const info = await res.json();
+      const url = (info.lanUrls && info.lanUrls[0]) || window.location.origin;
+      lanUrlText.textContent = url;
+      renderQrCode(qrWrap, url);
+    } catch {
+      lanUrlText.textContent = window.location.origin;
+      renderQrCode(qrWrap, window.location.origin);
+    }
+  }
+
+  // Immediately connect WebSocket on lobby load so live room list updates automatically!
+  try {
+    await net.setNick(getNick());
+    await net.refreshRooms();
   } catch {
-    lanUrlText.textContent = window.location.origin;
-    renderQrCode(qrWrap, window.location.origin);
+    onlineSummary.textContent = '正在唤醒服务器...';
   }
 }
 
-initLanQr();
+initLobbyConnectionAndQr();

@@ -1,4 +1,4 @@
-// Procedural Web Audio SFX synthesizer for crisp Naruto-style combat feedback (zero external audio files)
+// Procedural Street Fighter arcade SFX synthesizer (punch, heavy kick, guard clang, super, reversal)
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -8,23 +8,21 @@ class SoundEngine {
   unlock() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-      }
+      if (AudioCtx) this.ctx = new AudioCtx();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
   }
 
-  _tone(freq, endFreq, dur, type = 'triangle', gain = 0.14) {
+  _tone(f0, f1, dur, type = 'triangle', gain = 0.14) {
     if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(25, endFreq), now + dur);
+    osc.frequency.setValueAtTime(f0, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(25, f1), now + dur);
     g.gain.setValueAtTime(gain, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(g);
@@ -33,73 +31,72 @@ class SoundEngine {
     osc.stop(now + dur);
   }
 
-  _noise(dur, filterFreq = 900, gain = 0.12) {
+  _noise(dur, freq = 1000, gain = 0.12) {
     if (this.muted || !this.ctx) return;
     const len = Math.floor(this.ctx.sampleRate * dur);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / len);
-    }
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = filterFreq;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = freq;
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(gain, this.ctx.currentTime);
     g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
-    src.connect(filter);
-    filter.connect(g);
+    src.connect(f);
+    f.connect(g);
     g.connect(this.ctx.destination);
     src.start();
   }
 
-  playAtk() {
-    this._noise(0.08, 1600, 0.08);
-    this._tone(340, 140, 0.07, 'sine', 0.06);
+  playWhoosh(heavy = false) {
+    this._noise(heavy ? 0.13 : 0.07, heavy ? 900 : 1800, heavy ? 0.10 : 0.07);
+    this._tone(heavy ? 240 : 420, heavy ? 90 : 180, heavy ? 0.11 : 0.06, 'sine', 0.06);
   }
 
   playHit(shake = 2) {
-    if (shake >= 10) {
+    if (shake >= 9) {
       this._tone(130, 35, 0.25, 'sawtooth', 0.22);
-      this._noise(0.22, 650, 0.22);
+      this._noise(0.22, 600, 0.22);
     } else if (shake >= 5) {
-      this._tone(180, 48, 0.14, 'square', 0.15);
+      this._tone(175, 48, 0.14, 'square', 0.15);
       this._noise(0.12, 950, 0.14);
     } else {
-      this._tone(210, 75, 0.08, 'triangle', 0.12);
-      this._noise(0.06, 1200, 0.09);
+      this._tone(230, 80, 0.08, 'triangle', 0.13);
+      this._noise(0.06, 1300, 0.10);
     }
   }
 
-  playSubstitute() {
-    // Wooden pop + smoke whoosh!
-    this._tone(420, 180, 0.06, 'sine', 0.18);
-    setTimeout(() => this._tone(580, 240, 0.07, 'triangle', 0.14), 35);
-    this._noise(0.18, 1800, 0.14);
+  playBlock() {
+    // Crisp metallic guard clang!
+    this._tone(740, 420, 0.08, 'square', 0.11);
+    this._tone(1120, 680, 0.06, 'triangle', 0.09);
   }
 
-  playSkill(kind) {
-    if (kind === 'ultimate') {
-      this._tone(220, 880, 0.35, 'sawtooth', 0.16);
-      this._noise(0.32, 1100, 0.15);
-    } else if (kind === 'teleport') {
-      this._tone(900, 320, 0.09, 'sine', 0.14);
-    } else {
-      this._tone(380, 640, 0.16, 'triangle', 0.12);
-      this._noise(0.14, 1300, 0.10);
-    }
+  playReversal() {
+    this._tone(320, 820, 0.16, 'sawtooth', 0.15);
+    this._noise(0.16, 1400, 0.15);
   }
 
-  playBeanFull() {
-    this._tone(523, 784, 0.14, 'sine', 0.12);
-    setTimeout(() => this._tone(784, 1046, 0.18, 'sine', 0.12), 90);
+  playSkill() {
+    this._tone(340, 680, 0.16, 'triangle', 0.12);
+    this._noise(0.14, 1300, 0.10);
+  }
+
+  playSuper() {
+    this._tone(220, 960, 0.36, 'sawtooth', 0.17);
+    this._noise(0.32, 1100, 0.16);
+  }
+
+  playJump() {
+    this._tone(190, 420, 0.10, 'sine', 0.08);
   }
 
   playKO() {
-    this._tone(160, 40, 0.55, 'sawtooth', 0.24);
-    this._noise(0.45, 500, 0.2);
+    this._tone(150, 38, 0.55, 'sawtooth', 0.24);
+    this._noise(0.45, 480, 0.2);
   }
 }
 

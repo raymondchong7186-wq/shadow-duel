@@ -1,90 +1,76 @@
-// Main 2.5D Battle Scene: Z-order sorting, hitstop, shake, white flash, damage-trail HP, 4-bean HUD & BO3 rematch
+// Street Fighter 2.0 Battle Scene: Single-plane 2D Footsies, 0ms Local Prediction, P2P Sync & Arcade HUD
 import { net } from './net.js';
 import { sound } from './audio.js';
 import { DualControls } from './controls.js';
+import { clamp } from './sfEngine.js';
 
 export class BattleScene extends Phaser.Scene {
   constructor() {
     super('BattleScene');
     this.gameData = null;
-    this.latestState = null;
-    this.inputTimer = 0;
-    this.prevBeans = { 1: 0, 2: 0 };
+    this.syncAccum = 0;
+    this.p2RemoteInput = { jx: 0, jy: 0, presses: [] };
+    this.p2PredGrace = 0;
+    this.p2PredState = '';
+    this.p2PredMove = '';
   }
 
   init(data) {
     this.gameData = data.gameData;
-    this.latestState = data.initialState;
   }
 
   create() {
-    const worldW = this.gameData.matchConfig.worldWidth;
-    this.cameras.main.setBounds(0, 0, worldW, 720);
-    this.add.image(worldW / 2, 360, 'bg_arena').setDepth(0);
+    const sim = window.sfSession;
+    const cfg = this.gameData.matchConfig;
+    this.cameras.main.setBounds(0, 0, cfg.worldWidth, 720);
+    this.add.image(cfg.worldWidth / 2, 360, 'bg_arena').setDepth(0);
 
-    // Darkening overlay for Ultimates
-    this.ultDimmer = this.add.rectangle(640, 360, 1280, 720, 0x020617, 0.58)
+    this.superDimmer = this.add.rectangle(640, 360, 1280, 720, 0x020617, 0.62)
       .setScrollFactor(0).setDepth(260).setVisible(false);
 
     this.charMap = {};
     for (const c of this.gameData.characters) this.charMap[c.id] = c;
 
+    const mySlot = net.botMode ? 1 : (net.mySlot || 1);
+    this.mySlot = mySlot;
+
     this.actors = {
-      1: this._createActor(1, this.latestState.fighters['1']),
-      2: this._createActor(2, this.latestState.fighters['2']),
+      1: this._createActor(1, sim.fighters[1]),
+      2: this._createActor(2, sim.fighters[2]),
     };
 
     this.projSprites = new Map();
-    this.markMarkers = {
-      1: this.add.sprite(0, 0, 'vfx_sheet', 20).setScale(1.3).setVisible(false).setDepth(320),
-      2: this.add.sprite(0, 0, 'vfx_sheet', 20).setScale(1.3).setVisible(false).setDepth(320),
-    };
-
-    const myCharCfg = this.charMap[this.latestState.fighters[String(net.mySlot)].charId] || this.gameData.characters[0];
-    this.controls = new DualControls(this, myCharCfg);
+    this.controls = new DualControls(this, this.charMap[sim.fighters[mySlot].charId] || this.gameData.characters[0]);
     this._buildHUD();
+    this._wireNetwork();
 
-    net.offAll('state');
-    net.on('state', (st) => this._onStateUpdate(st));
-
-    this._renderState(this.latestState, 0.016);
+    this._renderAll(sim, 0.016, 0);
   }
 
-  _createActor(slot, fState) {
-    const cfg = this.charMap[fState.charId] || this.gameData.characters[0];
-    const isMe = slot === net.mySlot;
-    const ringColor = isMe ? 0x22d3ee : 0xf43f5e;
+  _createActor(slot, f) {
+    const cfg = this.charMap[f.charId] || this.gameData.characters[0];
+    const groundY = this.gameData.matchConfig.groundY;
+    const isMe = slot === this.mySlot;
+    const ringCol = isMe ? 0x22d3ee : 0xf43f5e;
 
-    const shadow = this.add.ellipse(fState.x, fState.z, 62, 22, 0x020617, 0.55);
-    const idRing = this.add.ellipse(fState.x, fState.z, 74, 26, ringColor, 0)
-      .setStrokeStyle(3, ringColor, 0.92);
-    const meTag = this.add.text(fState.x, fState.z - 122, isMe ? '▼ 我' : '对手', {
-      fontSize: '12px', fontStyle: 'bold', color: isMe ? '#67e8f9' : '#fda4af',
-      stroke: '#0f172a', strokeThickness: 3,
-    }).setOrigin(0.5);
-
-    const sprite = this.add.sprite(fState.x, fState.z, cfg.spriteKey).setScale(2.0).setOrigin(0.5, 0.92);
+    const shadow = this.add.ellipse(f.x, groundY + 6, 78, 18, 0x020617, 0.58).setDepth(5);
+    const idRing = this.add.ellipse(f.x, groundY + 6, 88, 22, ringCol, 0)
+      .setStrokeStyle(2, ringCol, 0.85).setDepth(6);
+    const sprite = this.add.sprite(f.x, groundY - f.y, cfg.spriteKey)
+      .setScale(2.55).setOrigin(0.5, 0.92).setDepth(10 + slot);
     sprite.play(`${cfg.spriteKey}_idle`);
 
-    const armorAura = this.add.ellipse(fState.x, fState.z - 40, 82, 100, 0xef4444, 0.25)
-      .setStrokeStyle(3, 0xf87171, 0.85).setVisible(false);
-    const sandShield = this.add.ellipse(fState.x, fState.z - 40, 96, 112, 0xeab308, 0.24)
-      .setStrokeStyle(4, 0xfde047, 0.9).setVisible(false);
+    const armorGlow = this.add.ellipse(f.x, groundY - 68, 100, 130, 0xf59e0b, 0.22)
+      .setStrokeStyle(3, 0xfbbf24, 0.9).setVisible(false).setDepth(9);
 
-    return {
-      slot, cfg, shadow, idRing, meTag, sprite, armorAura, sandShield,
-      trailHp: fState.hp, trailHold: 0, lastAnim: '',
-    };
+    return { slot, cfg, shadow, idRing, sprite, armorGlow, trailHp: f.hp, trailHold: 0, lastAnim: '' };
   }
 
   _buildHUD() {
     this.hud = this.add.container(0, 0).setScrollFactor(0).setDepth(400);
+    this.hud.add(this.add.rectangle(640, 48, 1250, 84, 0x090d1a, 0.78).setStrokeStyle(2, 0x334155));
 
-    // Top bar backing
-    this.hud.add(this.add.rectangle(640, 48, 1250, 84, 0x0f172a, 0.72).setStrokeStyle(2, 0x334155));
-
-    // Timer & BO3 round score dots
-    this.timerBg = this.add.circle(640, 42, 30, 0x1e293b, 0.95).setStrokeStyle(3, 0xfacc15);
+    this.timerBg = this.add.circle(640, 42, 30, 0x1e293b, 0.96).setStrokeStyle(3, 0xfacc15);
     this.timerTxt = this.add.text(640, 42, '60', { fontSize: '26px', fontStyle: 'bold', color: '#f8fafc' }).setOrigin(0.5);
     this.roundBadge = this.add.text(640, 79, '第 1 局 · BO3', { fontSize: '11px', fontStyle: 'bold', color: '#cbd5e1' }).setOrigin(0.5);
     this.hud.add([this.timerBg, this.timerTxt, this.roundBadge]);
@@ -99,56 +85,54 @@ export class BattleScene extends Phaser.Scene {
     ];
     this.hud.add([...this.p1Dots, ...this.p2Dots]);
 
-    // P1 & P2 Bars
     this.hudPlayers = {};
     for (const slot of [1, 2]) {
-      const f = this.latestState.fighters[String(slot)];
+      const f = window.sfSession.fighters[slot];
       const cfg = this.charMap[f.charId] || this.gameData.characters[0];
       const isLeft = slot === 1;
-      const barW = 450;
-      const barX = isLeft ? 85 : 1195;
-      const originX = isLeft ? 0 : 1;
+      const barW = 460;
+      const barX = isLeft ? 75 : 1205;
+      const ox = isLeft ? 0 : 1;
 
-      const nameLbl = this.add.text(barX, 16, `${slot === net.mySlot ? '[我] ' : ''}${cfg.name}`, {
-        fontSize: '15px', fontStyle: 'bold', color: isLeft ? '#7dd3fc' : '#fda4af',
-      }).setOrigin(originX, 0);
+      const labelName = slot === 1 ? (net.p1Name || cfg.name) : (net.botMode ? 'AI陪练' : (net.p2Name || cfg.name));
+      const nameLbl = this.add.text(barX, 16, `${slot === this.mySlot ? '[我] ' : ''}${labelName} · ${cfg.name}`, {
+        fontSize: '14px', fontStyle: 'bold', color: isLeft ? '#7dd3fc' : '#fda4af',
+      }).setOrigin(ox, 0);
 
-      const hpBg = this.add.rectangle(barX, 42, barW, 20, 0x1e293b).setOrigin(originX, 0.5).setStrokeStyle(2, 0x475569);
-      const hpTrail = this.add.rectangle(barX, 42, barW, 16, 0xfef08a).setOrigin(originX, 0.5);
-      const hpFill = this.add.rectangle(barX, 42, barW, 16, isLeft ? 0x22c55e : 0xef4444).setOrigin(originX, 0.5);
+      const hpBg = this.add.rectangle(barX, 42, barW, 20, 0x1e293b).setOrigin(ox, 0.5).setStrokeStyle(2, 0x475569);
+      const hpTrail = this.add.rectangle(barX, 42, barW, 16, 0xfef08a).setOrigin(ox, 0.5);
+      const hpFill = this.add.rectangle(barX, 42, barW, 16, isLeft ? 0x22c55e : 0xef4444).setOrigin(ox, 0.5);
 
-      const beans = [];
+      // 4-Bar Super Meter
+      const bars = [];
       for (let i = 0; i < 4; i++) {
-        const bx = isLeft ? (barX + 18 + i * 36) : (barX - 18 - i * 36);
-        const bg = this.add.circle(bx, 68, 12, 0x1e293b).setStrokeStyle(2, 0x64748b);
-        const fill = this.add.circle(bx, 68, 9, 0x38bdf8).setScale(0);
-        beans.push({ bg, fill });
+        const bx = isLeft ? (barX + i * 74) : (barX - i * 74);
+        const bg = this.add.rectangle(bx, 68, 68, 12, 0x1e293b).setOrigin(ox, 0.5).setStrokeStyle(1, 0x64748b);
+        const fill = this.add.rectangle(bx, 68, 66, 10, 0x38bdf8).setOrigin(ox, 0.5);
+        bars.push({ bg, fill });
         this.hud.add([bg, fill]);
       }
 
-      const subLbl = this.add.text(isLeft ? barX + 170 : barX - 170, 68, '替身就绪', {
-        fontSize: '12px', fontStyle: 'bold', color: '#2dd4bf',
-      }).setOrigin(originX, 0.5);
-
-      this.hud.add([nameLbl, hpBg, hpTrail, hpFill, subLbl]);
-      this.hudPlayers[slot] = { barW, hpTrail, hpFill, beans, subLbl };
+      this.hud.add([nameLbl, hpBg, hpTrail, hpFill]);
+      this.hudPlayers[slot] = { barW, hpTrail, hpFill, bars };
     }
 
-    // Center Banner (Round 1 / Fight / KO / Ult Callout)
-    this.bannerTxt = this.add.text(640, 250, '', {
-      fontSize: '56px', fontStyle: 'bold', color: '#facc15',
-      stroke: '#0f172a', strokeThickness: 8,
+    this.netBadge = this.add.text(24, 96, '', {
+      fontSize: '12px', fontStyle: 'bold', color: '#6ee7b7', backgroundColor: '#0f172a', padding: { x: 8, y: 4 },
+    }).setScrollFactor(0).setDepth(420);
+
+    this.bannerTxt = this.add.text(640, 240, '', {
+      fontSize: '54px', fontStyle: 'bold', color: '#facc15', stroke: '#070a14', strokeThickness: 8,
     }).setOrigin(0.5).setScrollFactor(0).setDepth(450).setVisible(false);
 
-    this.comboTxt = this.add.text(110, 155, '', {
-      fontSize: '28px', fontStyle: 'bold', color: '#fb923c',
-      stroke: '#0f172a', strokeThickness: 6,
+    this.comboTxt = this.add.text(90, 145, '', {
+      fontSize: '28px', fontStyle: 'bold', color: '#fb923c', stroke: '#070a14', strokeThickness: 6,
     }).setScrollFactor(0).setDepth(450).setVisible(false);
 
-    // Match Over Summary + Rematch Button (buttons directly on scene with scrollFactor(0) for exact hit-testing)
+    // Match Over Modal
     this.endModal = this.add.container(0, 0).setScrollFactor(0).setDepth(600).setVisible(false);
-    const modalBg = this.add.rectangle(640, 360, 560, 320, 0x0f172a, 0.94).setStrokeStyle(3, 0xf97316);
-    this.endTitle = this.add.text(640, 245, '胜利！', { fontSize: '42px', fontStyle: 'bold', color: '#facc15' }).setOrigin(0.5);
+    const modalBg = this.add.rectangle(640, 360, 560, 320, 0x0f172a, 0.95).setStrokeStyle(3, 0xf97316);
+    this.endTitle = this.add.text(640, 245, 'VICTORY!', { fontSize: '42px', fontStyle: 'bold', color: '#facc15' }).setOrigin(0.5);
     this.endStats = this.add.text(640, 325, '', { fontSize: '17px', color: '#e2e8f0', align: 'center', lineSpacing: 8 }).setOrigin(0.5);
     this.endModal.add([modalBg, this.endTitle, this.endStats]);
 
@@ -163,277 +147,345 @@ export class BattleScene extends Phaser.Scene {
 
     this.rematchBtn.on('pointerdown', () => {
       sound.unlock();
-      net.requestRematch();
+      if (net.botMode || this.mySlot === 1) {
+        window.sfSession.requestRematch();
+        if (!net.botMode) net.sendGame({ t: 'state', s: window.sfSession.exportState() });
+        this.scene.start('LobbyScene');
+      } else {
+        net.sendGame({ t: 'rematch' });
+      }
     });
     this.backBtn.on('pointerdown', () => {
       document.getElementById('btn-leave-room').click();
     });
   }
 
-  _onStateUpdate(st) {
-    this.latestState = st;
-    if (st.phase === 'waiting' || st.phase === 'char_select') {
-      this.scene.start('LobbyScene');
-      return;
-    }
+  _wireNetwork() {
+    net.offAll('peer_left');
+    net.offAll('game_msg');
 
-    if (st.events && st.events.length) {
-      for (const ev of st.events) this._handleEvent(ev);
-    }
+    net.on('peer_left', () => {
+      this._setEndModalVisible(false);
+      this.scene.start('LobbyScene');
+    });
+
+    net.on('game_msg', (msg) => {
+      const sim = window.sfSession;
+      if (!sim) return;
+
+      if (this.mySlot === 1) {
+        if (msg.t === 'inp') {
+          this.p2RemoteInput.jx = msg.jx;
+          this.p2RemoteInput.jy = msg.jy;
+          if (msg.pr && msg.pr.length) {
+            this.p2RemoteInput.presses.push(...msg.pr);
+          }
+        } else if (msg.t === 'rematch') {
+          sim.requestRematch();
+          net.sendGame({ t: 'state', s: sim.exportState() });
+          this.scene.start('LobbyScene');
+        }
+      } else {
+        if (msg.t === 'state') {
+          const snap = msg.s;
+          // 0ms Local Prediction Reconciliation for P2's own fighter:
+          // Keep smooth visual interpolation if delta X is tiny during walking, snap if hit/skill/large diff
+          const prevMe = { ...sim.fighters[2] };
+          sim.importState(snap);
+          if (sim.phase === 'char_select') {
+            this.scene.start('LobbyScene');
+            return;
+          }
+          const authMe = sim.fighters[2];
+          const isStunned = authMe.state === 'hitstun' || authMe.state === 'blockstun' || authMe.state === 'knockdown';
+          if (isStunned) {
+            this.p2PredGrace = 0;
+          } else if (this.p2PredGrace > 0 && (authMe.state === 'idle' || authMe.state === 'walk' || authMe.state === 'crouch')) {
+            authMe.state = this.p2PredState;
+            authMe.moveId = this.p2PredMove;
+            if (prevMe.y > 0) {
+              authMe.y = prevMe.y;
+              authMe.vy = prevMe.vy;
+            }
+          } else if ((authMe.state === 'walk' || authMe.state === 'idle') && (prevMe.state === 'walk' || prevMe.state === 'idle')) {
+            if (Math.abs(prevMe.x - authMe.x) < 42) {
+              authMe.x = Phaser.Math.Linear(prevMe.x, authMe.x, 0.35);
+            }
+          }
+          if (snap.ev && snap.ev.length) {
+            for (const ev of snap.ev) this._handleEvent(ev);
+          }
+        }
+      }
+    });
   }
 
   _handleEvent(ev) {
+    const groundY = this.gameData.matchConfig.groundY;
     if (ev.type === 'hit') {
       sound.playHit(ev.shake);
-      this.cameras.main.shake(ev.shake >= 10 ? 280 : (ev.shake >= 5 ? 140 : 75), ev.shake * 0.0012);
+      this.cameras.main.shake(ev.shake >= 9 ? 260 : (ev.shake >= 5 ? 140 : 75), ev.shake * 0.0012);
       const actor = this.actors[ev.target];
       if (actor) {
         actor.sprite.setTintFill(0xffffff);
         this.time.delayedCall(55, () => actor.sprite.clearTint());
       }
-      const sp = this.add.sprite(ev.x, ev.z - ev.h, 'vfx_sheet', 5).setScale(1.6).setDepth(ev.z + 20);
-      sp.play('vfx_spark');
+      const sp = this.add.sprite(ev.x, groundY - ev.y, 'vfx_sheet', 12).setScale(1.75).setDepth(300);
+      sp.play('vfx_hit');
       sp.once('animationcomplete', () => sp.destroy());
 
-      // Floating damage number
-      const dmgTxt = this.add.text(ev.x, ev.z - ev.h - 24, `-${ev.damage}`, {
-        fontSize: ev.damage >= 120 ? '26px' : '18px',
-        fontStyle: 'bold',
-        color: ev.damage >= 120 ? '#facc15' : '#ffffff',
-        stroke: '#0f172a',
-        strokeThickness: 4,
+      const dmgTxt = this.add.text(ev.x, groundY - ev.y - 30, `-${ev.damage}`, {
+        fontSize: ev.damage >= 90 ? '24px' : '18px', fontStyle: 'bold',
+        color: ev.damage >= 90 ? '#facc15' : '#ffffff', stroke: '#070a14', strokeThickness: 4,
       }).setOrigin(0.5).setDepth(420);
-      this.tweens.add({
-        targets: dmgTxt, y: dmgTxt.y - 38, alpha: 0, duration: 520,
-        onComplete: () => dmgTxt.destroy(),
-      });
+      this.tweens.add({ targets: dmgTxt, y: dmgTxt.y - 36, alpha: 0, duration: 480, onComplete: () => dmgTxt.destroy() });
 
       if (ev.combo >= 2) {
-        this.comboTxt.setText(`${ev.combo} HIT!`).setVisible(true).setScale(1.25);
-        this.tweens.add({ targets: this.comboTxt, scale: 1, duration: 120 });
+        this.comboTxt.setText(`${ev.combo} HIT!`).setVisible(true).setScale(1.22);
+        this.tweens.add({ targets: this.comboTxt, scale: 1, duration: 110 });
       }
-    } else if (ev.type === 'substitute') {
-      sound.playSubstitute();
-      const log = this.add.sprite(ev.x, ev.z, 'vfx_sheet', 0).setScale(1.6).setOrigin(0.5, 0.85).setDepth(ev.z - 1);
-      const smoke = this.add.sprite(ev.x, ev.z - 28, 'vfx_sheet', 1).setScale(2.3).setDepth(ev.z + 25);
-      smoke.play('vfx_smoke');
-      smoke.once('animationcomplete', () => smoke.destroy());
-      this.tweens.add({ targets: log, alpha: 0, delay: 420, duration: 280, onComplete: () => log.destroy() });
-
-      const subMsg = this.add.text(ev.x, ev.z - 80, '替身术!', {
-        fontSize: '20px', fontStyle: 'bold', color: '#2dd4bf', stroke: '#0f172a', strokeThickness: 5,
-      }).setOrigin(0.5).setDepth(430);
-      this.tweens.add({ targets: subMsg, y: subMsg.y - 40, alpha: 0, duration: 750, onComplete: () => subMsg.destroy() });
-    } else if (ev.type === 'cast_sfx') {
-      if (ev.kind === 'atk') sound.playAtk();
-      else sound.playSkill(ev.kind);
-    } else if (ev.type === 'ult_flash') {
-      this.ultDimmer.setVisible(true);
-      this.bannerTxt.setText(ev.name).setColor('#fde047').setVisible(true).setScale(1.2);
-      this.time.delayedCall(650, () => {
-        this.ultDimmer.setVisible(false);
+    } else if (ev.type === 'block') {
+      sound.playBlock();
+      const sp = this.add.sprite(ev.x, groundY - ev.y, 'vfx_sheet', 16).setScale(1.85).setDepth(300);
+      sp.play('vfx_block');
+      sp.once('animationcomplete', () => sp.destroy());
+      const blkTxt = this.add.text(ev.x, groundY - ev.y - 26, ev.chip > 0 ? `防御 -${ev.chip}` : '完美防御!', {
+        fontSize: '15px', fontStyle: 'bold', color: '#38bdf8', stroke: '#070a14', strokeThickness: 4,
+      }).setOrigin(0.5).setDepth(420);
+      this.tweens.add({ targets: blkTxt, y: blkTxt.y - 28, alpha: 0, duration: 420, onComplete: () => blkTxt.destroy() });
+    } else if (ev.type === 'sfx') {
+      if (this.mySlot === 2 && ev.slot === 2 && (ev.kind === 'whoosh' || ev.kind === 'heavy_whoosh' || ev.kind === 'jump')) {
+        return; // P2 already played 0ms local SFX
+      }
+      if (ev.kind === 'whoosh') sound.playWhoosh(false);
+      else if (ev.kind === 'heavy_whoosh') sound.playWhoosh(true);
+      else if (ev.kind === 'jump') sound.playJump();
+      else if (ev.kind === 'skill') sound.playSkill();
+      else if (ev.kind === 'super') sound.playSuper();
+      else if (ev.kind === 'reversal') sound.playReversal();
+    } else if (ev.type === 'vfx') {
+      const animMap = { flame: 'vfx_flame', rapid_kicks: 'vfx_kicks', dust: 'vfx_dust', reversal: 'vfx_rev' };
+      const sp = this.add.sprite(ev.x, groundY - ev.y, 'vfx_sheet', 12)
+        .setScale(ev.kind === 'reversal' ? 2.6 : 2.1).setFlipX((ev.facing || 1) < 0).setDepth(290);
+      sp.play(animMap[ev.kind] || 'vfx_hit');
+      sp.once('animationcomplete', () => sp.destroy());
+    } else if (ev.type === 'super_flash') {
+      this.superDimmer.setVisible(true);
+      this.bannerTxt.setText(ev.name).setColor('#38bdf8').setVisible(true).setScale(1.15);
+      this.time.delayedCall(620, () => {
+        this.superDimmer.setVisible(false);
         this.bannerTxt.setVisible(false);
       });
-    } else if (ev.type === 'vfx') {
-      this._spawnTransientVfx(ev);
     } else if (ev.type === 'round_start') {
       this._setEndModalVisible(false);
       this.comboTxt.setVisible(false);
-      this.bannerTxt.setText(`第 ${ev.round} 局 · FIGHT!`).setColor('#facc15').setVisible(true).setScale(1.1);
-      this.time.delayedCall(1200, () => this.bannerTxt.setVisible(false));
+      this.bannerTxt.setText(`ROUND ${ev.round} · FIGHT!`).setColor('#facc15').setVisible(true).setScale(1.1);
+      this.time.delayedCall(1100, () => this.bannerTxt.setVisible(false));
     } else if (ev.type === 'ko') {
       sound.playKO();
-      const label = ev.reason === 'draw' ? '平局 DRAW!' : (ev.reason === 'timeover' ? '时间到 TIME OVER!' : 'K.O.!');
+      const label = ev.reason === 'draw' ? 'DRAW!' : (ev.reason === 'timeover' ? 'TIME OVER!' : 'K.O.!');
       this.bannerTxt.setText(label).setColor('#f43f5e').setVisible(true).setScale(1.25);
     }
   }
 
-  _spawnTransientVfx(ev) {
-    const animMap = {
-      rasengan: 'vfx_rasengan', chidori: 'vfx_chidori', raijin_slash: 'vfx_slash',
-      smoke: 'vfx_smoke', wind_spin: 'vfx_spark', gate_burst: 'vfx_fireball',
-      kirin: 'vfx_chidori', sand_shield: 'vfx_sand', sand_burial: 'vfx_sand',
-      tiger_boom: 'vfx_tiger',
-    };
-    const key = animMap[ev.kind] || 'vfx_spark';
-    const scale = (ev.kind === 'kirin' || ev.kind === 'sand_burial' || ev.kind === 'tiger_boom') ? 3.2 : 1.9;
-    const sp = this.add.sprite(ev.x, ev.z - (ev.h || 15), 'vfx_sheet', 1).setScale(scale).setDepth(ev.z + 30);
-    sp.play(key);
-    this.time.delayedCall((ev.ttl || 0.4) * 1000, () => sp.destroy());
-  }
-
   update(time, delta) {
-    const dt = delta / 1000;
-    this.inputTimer += dt;
-    if (this.inputTimer >= 1 / 60) {
-      this.inputTimer = 0;
-      const inp = this.controls.consumeInput();
-      if (this.latestState && this.latestState.phase === 'fighting') {
-        net.sendInput(inp.jx, inp.jz, inp.presses);
+    const dt = Math.min(0.05, delta / 1000);
+    const sim = window.sfSession;
+    if (!sim) return;
+
+    const myInp = this.controls.consumeInput();
+
+    if (net.botMode || this.mySlot === 1) {
+      // Host / Solo Authoritative simulation at full 60fps
+      sim.setInput(1, myInp.jx, myInp.jy, myInp.presses);
+      if (!net.botMode) {
+        const remotePresses = this.p2RemoteInput.presses.splice(0, this.p2RemoteInput.presses.length);
+        sim.setInput(2, this.p2RemoteInput.jx, this.p2RemoteInput.jy, remotePresses);
+      }
+      const evs = sim.step(dt);
+      for (const ev of evs) this._handleEvent(ev);
+
+      if (!net.botMode) {
+        this.syncAccum += dt;
+        if (this.syncAccum >= 1 / 45 || evs.length > 0) {
+          this.syncAccum = 0;
+          net.sendGame({ t: 'state', s: sim.exportState() });
+        }
+      }
+    } else {
+      // P2 Guest: send input immediately AND apply 0ms local prediction to P2's own fighter!
+      this.p2PredGrace = Math.max(0, this.p2PredGrace - dt);
+      if (sim.phase === 'fighting') {
+        const me = sim.fighters[2];
+        const c = this.charMap[me.charId] || this.gameData.characters[0];
+
+        if (me.y > 0 || me.vy !== 0) {
+          me.y = Math.max(0, me.y + me.vy * dt);
+          me.vy -= this.gameData.matchConfig.gravity * dt;
+          if (me.y <= 0) { me.y = 0; me.vy = 0; }
+        }
+
+        // Instant 0ms local feedback on P2's own movement, jump, crouch, and attack sounds!
+        if (me.state === 'idle' || me.state === 'walk' || me.state === 'crouch') {
+          if (myInp.jy < -0.45 && me.y <= 0) {
+            me.y = 4;
+            me.vy = c.jumpVy;
+            me.state = 'jump';
+            this.p2PredGrace = 0.12;
+            this.p2PredState = 'jump';
+            this.p2PredMove = '';
+            sound.playJump();
+          } else if (myInp.jy > 0.45) {
+            me.state = 'crouch';
+          } else if (Math.abs(myInp.jx) > 0.2) {
+            const fwd = Math.sign(myInp.jx) === me.facing;
+            me.x = clamp(me.x + Math.sign(myInp.jx) * (fwd ? c.walkFwd : c.walkBack) * dt, 70, 1370);
+            me.state = 'walk';
+          } else {
+            me.state = 'idle';
+          }
+          if (myInp.presses.includes('lp')) {
+            me.state = 'attack';
+            me.moveId = 'lp';
+            this.p2PredGrace = 0.12;
+            this.p2PredState = 'attack';
+            this.p2PredMove = 'lp';
+            sound.playWhoosh(false);
+          } else if (myInp.presses.includes('hk')) {
+            me.state = 'attack';
+            me.moveId = myInp.jy > 0.45 ? 'sweep' : 'hk';
+            this.p2PredGrace = 0.14;
+            this.p2PredState = 'attack';
+            this.p2PredMove = me.moveId;
+            sound.playWhoosh(true);
+          }
+        }
+        net.sendGame({ t: 'inp', jx: myInp.jx, jy: myInp.jy, pr: myInp.presses });
       }
     }
-    if (this.latestState) {
-      this._renderState(this.latestState, dt, time);
-    }
+
+    this._renderAll(sim, dt, time);
   }
 
-  _renderState(st, dt, time = 0) {
-    const f1 = st.fighters['1'];
-    const f2 = st.fighters['2'];
+  _renderAll(sim, dt, time) {
+    const f1 = sim.fighters[1];
+    const f2 = sim.fighters[2];
+    const cfg = this.gameData.matchConfig;
+    const groundY = cfg.groundY;
 
-    // Shared CameraX across both mobile/PC devices
-    const worldW = this.gameData.matchConfig.worldWidth;
-    const camCenter = Phaser.Math.Clamp((f1.x + f2.x) / 2, 640, worldW - 640);
+    const camCenter = Phaser.Math.Clamp((f1.x + f2.x) / 2, 640, cfg.worldWidth - 640);
     this.cameras.main.scrollX = Phaser.Math.Linear(this.cameras.main.scrollX, camCenter - 640, 0.25);
 
-    // Update both fighters
     for (const slot of [1, 2]) {
-      const f = st.fighters[String(slot)];
+      const f = sim.fighters[slot];
       const a = this.actors[slot];
-      a.sprite.setPosition(f.x, f.z - f.h);
+      a.sprite.setPosition(f.x, groundY - f.y);
       a.sprite.setFlipX(f.facing < 0);
-      a.sprite.setDepth(f.z);
 
-      const shadowScale = Math.max(0.45, 1.0 - f.h / 260);
-      a.shadow.setPosition(f.x, f.z).setScale(shadowScale).setDepth(f.z - 2);
-      a.idRing.setPosition(f.x, f.z).setScale(shadowScale).setDepth(f.z - 1);
-      a.meTag.setPosition(f.x, f.z - f.h - 122).setDepth(f.z + 2);
+      const sc = Math.max(0.45, 1.0 - f.y / 320);
+      a.shadow.setPosition(f.x, groundY + 6).setScale(sc);
+      a.idRing.setPosition(f.x, groundY + 6).setScale(sc);
+      a.armorGlow.setPosition(f.x, groundY - f.y - 68).setVisible(f.armorTimer > 0);
+      a.sprite.setAlpha(f.invTimer > 0 ? (Math.sin(time * 0.05) > 0 ? 0.45 : 0.95) : 1);
 
-      // Invincibility blink after substitution (0.9s)
-      if (f.invincible) {
-        a.sprite.setAlpha(Math.sin(time * 0.045) > 0 ? 0.35 : 0.95);
-        a.sprite.setTint(0xfef08a);
-      } else {
-        a.sprite.setAlpha(1);
-        if (f.rooted) a.sprite.setTint(0xeab308);
-        else a.sprite.clearTint();
+      let anim = `${a.cfg.spriteKey}_idle`;
+      if (f.state === 'walk') anim = `${a.cfg.spriteKey}_walk`;
+      else if (f.state === 'crouch') anim = `${a.cfg.spriteKey}_crouch`;
+      else if (f.state === 'block_stand') anim = `${a.cfg.spriteKey}_block_stand`;
+      else if (f.state === 'block_crouch') anim = `${a.cfg.spriteKey}_block_crouch`;
+      else if (f.state === 'blockstun') anim = (f.input && f.input.jy > 0.45) ? `${a.cfg.spriteKey}_block_crouch` : `${a.cfg.spriteKey}_block_stand`;
+      else if (f.state === 'jump') anim = `${a.cfg.spriteKey}_jump`;
+      else if (f.state === 'attack') {
+        if (f.moveId === 'airAtk') anim = `${a.cfg.spriteKey}_air_atk`;
+        else if (f.moveId === 'hk') anim = `${a.cfg.spriteKey}_hk`;
+        else if (f.moveId === 'sweep') anim = `${a.cfg.spriteKey}_sweep`;
+        else anim = `${a.cfg.spriteKey}_lp`;
+      } else if (f.state === 'skill1') anim = `${a.cfg.spriteKey}_skill1`;
+      else if (f.state === 'skill2') anim = `${a.cfg.spriteKey}_skill2`;
+      else if (f.state === 'super') anim = `${a.cfg.spriteKey}_super`;
+      else if (f.state === 'hitstun') anim = `${a.cfg.spriteKey}_hit`;
+      else if (f.state === 'knockdown') anim = `${a.cfg.spriteKey}_knockdown`;
+      else if (f.state === 'getup') anim = `${a.cfg.spriteKey}_getup`;
+
+      if (a.lastAnim !== anim) {
+        a.lastAnim = anim;
+        a.sprite.play(anim, true);
       }
 
-      a.armorAura.setPosition(f.x, f.z - f.h - 42).setVisible(f.superArmor).setDepth(f.z - 1);
-      a.sandShield.setPosition(f.x, f.z - f.h - 42).setVisible(f.shield).setDepth(f.z + 1);
-
-      // Animation state mapping
-      let animName = `${a.cfg.spriteKey}_idle`;
-      if (f.state === 'move') animName = `${a.cfg.spriteKey}_run`;
-      else if (f.state === 'attack') animName = `${a.cfg.spriteKey}_atk${Math.min(5, f.comboStep + 1)}`;
-      else if (f.state === 'skill1') animName = `${a.cfg.spriteKey}_skill1`;
-      else if (f.state === 'skill2') animName = `${a.cfg.spriteKey}_skill2`;
-      else if (f.state === 'ultimate') animName = `${a.cfg.spriteKey}_ultimate`;
-      else if (f.state === 'hitstun') animName = `${a.cfg.spriteKey}_hit`;
-      else if (f.state === 'knockdown') animName = `${a.cfg.spriteKey}_knockdown`;
-      else if (f.state === 'getup') animName = `${a.cfg.spriteKey}_getup`;
-
-      if (a.lastAnim !== animName) {
-        a.lastAnim = animName;
-        a.sprite.play(animName, true);
-      }
-
-      // Flying Raijin kunai mark
-      const m = this.markMarkers[slot];
-      if (f.hasMark && f.markX !== null) {
-        m.setPosition(f.markX, f.markZ - 14).setVisible(true).setAngle((time * 0.3) % 360);
-      } else {
-        m.setVisible(false);
-      }
-
-      // HUD HP + Trail + 4 Energy Beans + Substitution CD
       const hpHud = this.hudPlayers[slot];
       const ratio = Phaser.Math.Clamp(f.hp / f.maxHp, 0, 1);
       hpHud.hpFill.setDisplaySize(hpHud.barW * ratio, 16);
 
       if (a.trailHp > f.hp) {
         a.trailHold += dt;
-        if (a.trailHold > 0.25) {
-          a.trailHp = Math.max(f.hp, a.trailHp - f.maxHp * 0.55 * dt);
-        }
+        if (a.trailHold > 0.24) a.trailHp = Math.max(f.hp, a.trailHp - f.maxHp * 0.55 * dt);
       } else {
         a.trailHp = f.hp;
         a.trailHold = 0;
       }
       hpHud.hpTrail.setDisplaySize(hpHud.barW * Phaser.Math.Clamp(a.trailHp / f.maxHp, 0, 1), 16);
 
-      const beans = Math.floor(f.energy / 25);
-      if (slot === net.mySlot && beans === 4 && this.prevBeans[slot] < 4) {
-        sound.playBeanFull();
-      }
-      this.prevBeans[slot] = beans;
-
       for (let i = 0; i < 4; i++) {
-        const b = hpHud.beans[i];
-        const segPct = Phaser.Math.Clamp((f.energy - i * 25) / 25, 0, 1);
-        b.fill.setScale(segPct);
+        const b = hpHud.bars[i];
+        const seg = Phaser.Math.Clamp((f.energy - i * 25) / 25, 0, 1);
+        b.fill.setDisplaySize(66 * seg, 10);
         b.fill.setFillStyle(f.energy >= 100 ? 0xfacc15 : 0x38bdf8);
-        b.bg.setStrokeStyle(2, segPct >= 1 ? 0xfef08a : 0x64748b);
-      }
-
-      if (f.subCd > 0) {
-        hpHud.subLbl.setText(`替身 ${Math.ceil(f.subCd)}s`).setColor('#94a3b8');
-      } else {
-        hpHud.subLbl.setText('替身就绪').setColor('#2dd4bf');
       }
     }
 
-    // Projectiles sync
-    const activeIds = new Set();
-    for (const p of st.projectiles || []) {
-      activeIds.add(p.uid);
+    // Projectiles
+    const active = new Set();
+    for (const p of sim.projectiles) {
+      active.add(p.uid);
       let sp = this.projSprites.get(p.uid);
       if (!sp) {
-        const animKey = {
-          fireball: 'vfx_fireball', big_rasengan: 'vfx_rasengan',
-          raijin_kunai: 'vfx_kunai', tiger_cannon: 'vfx_tiger',
-          sand_trap: 'vfx_sand', sand_wave: 'vfx_sand',
-          clone: null,
-        }[p.kind];
-        if (p.kind === 'clone') {
-          const ownerCfg = this.charMap[st.fighters[String(p.owner)].charId];
-          sp = this.add.sprite(p.x, p.z - p.h, ownerCfg.spriteKey).setScale(1.85).setAlpha(0.8);
-          sp.play(`${ownerCfg.spriteKey}_run`);
-        } else {
-          const sc = (p.kind === 'big_rasengan' || p.kind === 'tiger_cannon') ? 3.2 : (p.kind === 'sand_trap' ? 2.4 : 2.0);
-          sp = this.add.sprite(p.x, p.z - p.h, 'vfx_sheet', 16).setScale(sc);
-          if (animKey) sp.play(animKey);
-        }
+        sp = this.add.sprite(p.x, groundY - p.y, 'vfx_sheet', 0)
+          .setScale(p.kind === 'super_beam' ? 2.6 : 1.75).setDepth(280);
+        sp.play(p.kind === 'super_beam' ? 'vfx_super' : 'vfx_wave');
         this.projSprites.set(p.uid, sp);
       }
-      sp.setPosition(p.x, p.z - p.h).setFlipX(p.facing < 0).setDepth(p.z + 5);
+      sp.setPosition(p.x, groundY - p.y).setFlipX(p.facing < 0);
     }
     for (const [uid, sp] of this.projSprites.entries()) {
-      if (!activeIds.has(uid)) {
+      if (!active.has(uid)) {
         sp.destroy();
         this.projSprites.delete(uid);
       }
     }
 
-    // Timer & BO3 score dots
-    this.timerTxt.setText(String(st.roundTimer)).setColor(st.roundTimer <= 10 ? '#f43f5e' : '#f8fafc');
-    this.roundBadge.setText(`第 ${st.roundNum} 局 · BO3`);
-    this.p1Dots.forEach((d, idx) => d.setFillStyle(idx < st.p1Wins ? 0x38bdf8 : 0x334155));
-    this.p2Dots.forEach((d, idx) => d.setFillStyle(idx < st.p2Wins ? 0xf43f5e : 0x334155));
+    this.timerTxt.setText(String(sim.roundTimer)).setColor(sim.roundTimer <= 10 ? '#f43f5e' : '#f8fafc');
+    this.roundBadge.setText(`第 ${sim.roundNum} 局 · BO3`);
+    this.p1Dots.forEach((d, i) => d.setFillStyle(i < sim.p1Wins ? 0x38bdf8 : 0x334155));
+    this.p2Dots.forEach((d, i) => d.setFillStyle(i < sim.p2Wins ? 0xf43f5e : 0x334155));
 
-    // Update Touch Button Lock / Glow
-    const me = st.fighters[String(net.mySlot)];
-    this.controls.updateVisualState(me, time);
+    if (net.botMode) {
+      this.netBadge.setText('⚡ 单人练习 · 0ms 本地直连').setColor('#6ee7b7');
+    } else if (net.rtcReady) {
+      this.netBadge.setText(`⚡ P2P直连 · ${net.pingMs || '<20'}ms`).setColor('#6ee7b7');
+    } else {
+      this.netBadge.setText('🌐 服务器中继 · 自动尝试P2P中').setColor('#fbbf24');
+    }
 
-    // Match Over Modal
-    if (st.phase === 'match_over') {
+    this.controls.updateVisualState(sim.fighters[this.mySlot], time);
+
+    if (sim.phase === 'match_over') {
       this.bannerTxt.setVisible(false);
       this._setEndModalVisible(true);
-      const iWon = st.winner === net.mySlot;
+      const iWon = sim.winnerSlot === this.mySlot;
       this.endTitle.setText(iWon ? '获胜！VICTORY' : '惜败！DEFEAT').setColor(iWon ? '#facc15' : '#94a3b8');
       this.endStats.setText(
-        `最终比分：P1 (${st.p1Wins}) : (${st.p2Wins}) P2\n` +
-        `P1 总伤害 ${f1.totalDamage} · 最大连击 ${f1.maxCombo} HIT\n` +
-        `P2 总伤害 ${f2.totalDamage} · 最大连击 ${f2.maxCombo} HIT`
+        `最终比分：P1 (${sim.p1Wins}) : (${sim.p2Wins}) P2\n` +
+        `P1 总伤害 ${Math.round(f1.totalDamage)} · 最大连击 ${f1.maxCombo} HIT\n` +
+        `P2 总伤害 ${Math.round(f2.totalDamage)} · 最大连击 ${f2.maxCombo} HIT`
       );
     }
   }
 
-  _setEndModalVisible(visible) {
-    this.endModal.setVisible(visible);
-    this.rematchBtn.setVisible(visible);
-    this.rematchTxt.setVisible(visible);
-    this.backBtn.setVisible(visible);
-    this.backTxt.setVisible(visible);
+  _setEndModalVisible(v) {
+    this.endModal.setVisible(v);
+    this.rematchBtn.setVisible(v);
+    this.rematchTxt.setVisible(v);
+    this.backBtn.setVisible(v);
+    this.backTxt.setVisible(v);
   }
 }

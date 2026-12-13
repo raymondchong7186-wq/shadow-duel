@@ -1,12 +1,12 @@
 {
-  "name": "影界决斗 · 2D 忍术格斗",
-  "short_name": "影界决斗",
-  "description": "火影风格双人同屏格斗游戏：支持房间号联机、2.5D走位、4豆奥义与原地替身",
+  "name": "像素街霸 2.0 · STREET BRAWL",
+  "short_name": "像素街霸",
+  "description": "街霸风格纯横版 2D 像素联机格斗：多房间大厅、站蹲防御、低延迟 P2P 对战",
   "start_url": "/",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#0f172a",
-  "theme_color": "#f97316",
+  "background_color": "#070a14",
+  "theme_color": "#ef4444",
   "icons": [
     {
       "src": "/assets/icon-192.png",
