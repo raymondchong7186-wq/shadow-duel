@@ -34,6 +34,7 @@ export class DualControls {
     this.pendingPresses = [];
     this.joyPointerId = null;
     this.jx = this.jy = 0;
+    this.jumpEdge = false;
     this.flashUntil = {};
     this.root = scene.add.container(0, 0).setScrollFactor(0).setDepth(500);
     this.pad = scene.add.container(0, 0);
@@ -41,6 +42,7 @@ export class DualControls {
     this.root.add([this.pad, this.bar]);
     this._buildPad();
     this._buildBar();
+    this.layout(1280, 0);
     this._setMode(this.touchVisible);
     this._bindTouch();
     this._bindKeyboard();
@@ -72,6 +74,7 @@ export class DualControls {
       this._text(x - 81, y, '◀', 26), this._text(x + 81, y, '▶', 26),
     ]);
 
+    this.leftPad = this.pad.list.slice();
     this.buttons = {};
     for (const d of ACTIONS) {
       const group = add.container(d.x, d.y);
@@ -120,10 +123,11 @@ export class DualControls {
 
   _resetInput() {
     this.pendingPresses.length = 0;
+    this.jumpEdge = false;
     this.flashUntil = {};
     this.joyPointerId = null;
     this.jx = this.jy = 0;
-    this.knob.setPosition(STICK.x, STICK.y);
+    this.knob.setPosition(STICK.x + this.inset, STICK.y);
     for (const b of Object.values(this.buttons)) b.pointers.clear();
   }
 
@@ -153,7 +157,7 @@ export class DualControls {
       let nearest = null;
       let distance = Infinity;
       for (const d of ACTIONS) {
-        const dist = Math.hypot(p.x - d.x, p.y - d.y);
+        const dist = Math.hypot(p.x - this.buttons[d.id].group.x, p.y - d.y);
         if (dist <= d.r + 18 && dist < distance) {
           nearest = d;
           distance = dist;
@@ -162,7 +166,7 @@ export class DualControls {
       if (nearest) {
         this.buttons[nearest.id].pointers.add(p.id);
         this._press(nearest.id);
-      } else if (this.joyPointerId === null && p.x < 415 && p.y > 335) {
+      } else if (this.joyPointerId === null && Math.hypot(p.x - STICK.x - this.inset, p.y - STICK.y) < STICK.r + 47) {
         this.joyPointerId = p.id;
         this._updateStick(p);
       }
@@ -174,7 +178,7 @@ export class DualControls {
       if (p.id === this.joyPointerId) {
         this.joyPointerId = null;
         this.jx = this.jy = 0;
-        this.knob.setPosition(STICK.x, STICK.y);
+        this.knob.setPosition(STICK.x + this.inset, STICK.y);
       }
       for (const b of Object.values(this.buttons)) b.pointers.delete(p.id);
     };
@@ -182,13 +186,28 @@ export class DualControls {
     input.on('pointerupoutside', release);
   }
 
+  layout(width, inset) {
+    this.inset = inset;
+    for (const item of this.leftPad) {
+      item.baseX ??= item.x;
+      item.x = item.baseX + inset;
+    }
+    for (const d of ACTIONS) this.buttons[d.id].group.x = d.x + width - 1280 - inset;
+    this.bar.x = (width - 1280) / 2;
+  }
+
   _updateStick(p) {
-    const dx = p.x - STICK.x;
+    const dx = p.x - STICK.x - this.inset;
     const dy = p.y - STICK.y;
     const dist = Math.hypot(dx, dy);
-    // Snap shallow angles to cardinal directions so walking doesn't cause stray jumps.
-    this.jx = dist > 17 && Math.abs(dx) > dist * 0.35 ? Math.sign(dx) : 0;
-    this.jy = dist > 17 && Math.abs(dy) > dist * 0.5 ? Math.sign(dy) : 0;
+    // Narrow vertical cones, with hysteresis so a thumb near the edge doesn't chatter.
+    const vertical = Math.abs(dy) / (dist || 1);
+    const held = this.jy === Math.sign(dy);
+    const next = Math.abs(dy) >= (held ? 35 : 54) && vertical >= (held ? .78 : .87)
+      ? Math.sign(dy) : 0;
+    if (next < 0 && this.jy >= 0) this.jumpEdge = true;
+    this.jy = next;
+    this.jx = Math.abs(dx) > (next ? 23 : 15) ? Math.sign(dx) : 0;
     const factor = 45 / Math.max(45, dist);
     this.knob.setPosition(STICK.x + dx * factor, STICK.y + dy * factor);
   }
@@ -222,7 +241,9 @@ export class DualControls {
       this.jx = Number(k.D.isDown || k.RIGHT.isDown) - Number(k.A.isDown || k.LEFT.isDown);
       this.jy = Number(k.S.isDown || k.DOWN.isDown) - Number(k.W.isDown || k.UP.isDown);
     }
-    return { jx: this.jx, jy: this.jy, presses: this.pendingPresses.splice(0) };
+    const jy = this.touchVisible ? (this.jumpEdge ? -1 : Math.max(0, this.jy)) : this.jy;
+    this.jumpEdge = false;
+    return { jx: this.jx, jy, presses: this.pendingPresses.splice(0) };
   }
 
   _show(d, title, note, fraction = 1, ready = true) {
@@ -230,6 +251,9 @@ export class DualControls {
       (this.touchVisible ? this.buttons[d.id].pointers.size > 0 :
         d === MOVE ? this.jx || this.jy : this.keys?.[d.key].isDown);
     const view = this.touchVisible ? this.buttons[d.id] : this.slots[d.id];
+    if (view.pressed === pressed && view.ready === ready && view.title.text === title &&
+        view.note.text === note && (this.touchVisible || view.fraction === fraction)) return;
+    Object.assign(view, { pressed, ready, fraction });
     view.title.setText(title);
     view.note.setText(note);
     const color = ready ? '#d7faff' : '#ffdf8d';
@@ -248,10 +272,6 @@ export class DualControls {
 
   updateVisualState(f) {
     if (!f || !this.enabled) return;
-    // Keep the controls fixed to the screen through camera zoom and camera pan.
-    const cam = this.scene.cameras.main;
-    const inv = 1 / cam.zoom;
-    this.root.setScale(inv).setPosition(cam.width * cam.originX * (1 - inv), cam.height * cam.originY * (1 - inv));
     const touch = this.touchVisible;
     const back = f.facing < 0 ? '拉后防 ▶' : '◀ 拉后防';
     if (touch) this.guide.setText(back);

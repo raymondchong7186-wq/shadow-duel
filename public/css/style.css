@@ -26,7 +26,8 @@ html, body {
   height: 100vh;
   height: 100dvh;
   display: block;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  --edge-left: env(safe-area-inset-left, 0px);
+  --edge-right: env(safe-area-inset-right, 0px);
   background: radial-gradient(circle at center, #141a33 0%, #060912 100%);
 }
 

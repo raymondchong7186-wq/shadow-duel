@@ -26,12 +26,14 @@ export class BattleScene extends Phaser.Scene {
     this.syncAccum = this.p2PredGrace = 0;
     this.predictedSound = this.comboTimeout = null;
     this.lift = null;
+    this.frameId = this.inputId = this.ack = 0;
+    this.pendingJump = this.localJump = this.lastSent = null;
     this.sky = this.add.image(680, 0, 'bg_arena').setOrigin(0.5, 0).setScrollFactor(0.5, 1);
     this.deck = this.add.image(cfg.worldWidth / 2, 0, 'harbour').setOrigin(0.5, 0).setDepth(2);
     this.deck.setCrop(0, 0, cfg.worldWidth, 548);
-    this.add.image(cfg.worldWidth / 2, 0, 'harbour')
+    this.floor = this.add.image(cfg.worldWidth / 2, 0, 'harbour')
       .setOrigin(0.5, 0).setCrop(0, 548, cfg.worldWidth, 340).setDepth(2);
-    this.motes = Array.from({ length: 28 }, (_, i) =>
+    this.motes = Array.from({ length: navigator.maxTouchPoints ? 10 : 28 }, (_, i) =>
       this.add.rectangle((i * 307) % cfg.worldWidth, 0, 3, 3, i % 3 ? 0xffb778 : 0x65efff)
         .setDepth(3).setBlendMode(Phaser.BlendModes.ADD));
 
@@ -53,13 +55,37 @@ export class BattleScene extends Phaser.Scene {
     this.controls = new DualControls(this, this.charMap[sim.fighters[mySlot].charId] || this.gameData.characters[0]);
     this._buildHUD();
     this._wireNetwork();
+    this.fixedUI = [this.hud, this.netBadge, this.bannerTxt, this.comboTxt, this.superDimmer,
+      this.endModal, this.rematchBtn, this.rematchTxt, this.backBtn, this.backTxt]
+      .map(item => ({ item, x: item.x }));
+    this._layout();
+    this.resizeObserver = new ResizeObserver(() => this._layout());
+    this.resizeObserver.observe(document.getElementById('game-root'));
     this.events.once('shutdown', () => {
+      this.resizeObserver.disconnect();
+      if (this.scale.width !== 1280) this.scale.setGameSize(1280, 720);
       net.offAll('game_msg');
       net.offAll('peer_left');
     });
 
     this._renderAll(sim, 0.016, 0);
     if (sim.phase === 'round_intro') this._handleEvent({ type: 'round_start', round: sim.roundNum });
+  }
+
+  _layout() {
+    const root = document.getElementById('game-root');
+    const ratio = root.clientWidth / Math.max(1, root.clientHeight);
+    const width = navigator.maxTouchPoints ? clamp(Math.round(360 * ratio) * 2, 1280, 2160) : 1280;
+    if (this.scale.width !== width) this.scale.setGameSize(width, 720);
+    const style = getComputedStyle(root);
+    const edge = Math.max(...['--edge-left','--edge-right'].map(k => parseFloat(style.getPropertyValue(k)) || 0));
+    const inset = Math.max(0, Math.ceil(edge * width / root.clientWidth) - 26);
+    this.controls.layout(width, inset);
+    this.extra = (width - 1280) / 2;
+    for (const { item, x } of this.fixedUI) item.x = x + this.extra;
+    this.superDimmer.setDisplaySize(width, 720);
+    this.endModal.list[0].setDisplaySize(width, 720);
+    this.lift = null;
   }
 
   _createActor(slot, f) {
@@ -213,6 +239,10 @@ export class BattleScene extends Phaser.Scene {
       if (this.mySlot === 1) {
         if (msg.t === 'inp') {
           // Capture the stick direction of each press before a newer packet arrives.
+          if (msg.id && msg.id <= this.ack) return;
+          this.ack = msg.id || 0;
+          // A fast upward flick and release can arrive within one host frame.
+          if (msg.jy < -.45) this.pendingJump = { x: msg.jx, ttl: .15 };
           sim.setInput(2, msg.jx, msg.jy, msg.pr);
         } else if (msg.t === 'rematch' && sim.phase === 'match_over') {
           sim.requestRematch();
@@ -221,10 +251,13 @@ export class BattleScene extends Phaser.Scene {
         }
       } else {
         if (msg.t === 'state') {
+          if (msg.frame && msg.frame <= this.frameId) return;
+          this.frameId = msg.frame || 0;
           const snap = msg.s;
           // 0ms Local Prediction Reconciliation for P2's own fighter:
           // Keep smooth visual interpolation if delta X is tiny during walking, snap if hit/skill/large diff
-          const prevMe = { ...sim.fighters[2] };
+          const { x, y, vx, vy, state, stateTimer, stateDuration } = sim.fighters[2];
+          const prevMe = { x, y, vx, vy, state, stateTimer, stateDuration };
           sim.importState(snap);
           if (sim.phase === 'char_select') {
             this.scene.start('LobbyScene');
@@ -232,6 +265,21 @@ export class BattleScene extends Phaser.Scene {
           }
           const authMe = sim.fighters[2];
           const isStunned = authMe.state === 'hitstun' || authMe.state === 'blockstun' || authMe.state === 'knockdown';
+          const jump = this.localJump;
+          const airborne = authMe.state === 'jump' || (authMe.state === 'attack' && authMe.moveId === 'airAtk');
+          const waiting = jump && (msg.ack ?? 0) < jump.id && jump.age < .5 &&
+            ['idle','walk','crouch','block_crouch'].includes(authMe.state);
+          if (jump && sim.phase === 'fighting' && (waiting || airborne)) {
+            // Stay on the locally integrated arc. A late snapshot must not
+            // replay takeoff or lift a player who just landed a second time.
+            if (waiting) authMe.state = 'jump';
+            authMe.y = prevMe.y;
+            authMe.vy = prevMe.vy;
+            authMe.x = Math.abs(prevMe.x - authMe.x) < 120 ? prevMe.x : authMe.x;
+            authMe.vx = prevMe.vx;
+          } else {
+            this.localJump = null;
+          }
           if (isStunned || authMe.state === 'attack' || authMe.state.startsWith('skill') || authMe.state === 'super') {
             this.p2PredGrace = 0;
           } else if (this.p2PredGrace > 0 && (authMe.state === 'idle' || authMe.state === 'walk' || authMe.state === 'crouch')) {
@@ -344,14 +392,23 @@ export class BattleScene extends Phaser.Scene {
     if (net.botMode || this.mySlot === 1) {
       // Host / Solo Authoritative simulation at full 60fps
       sim.setInput(1, myInp.jx, myInp.jy, myInp.presses);
+      const stick = sim.fighters[2].input;
+      const x = stick.jx, y = stick.jy;
+      if (this.pendingJump && sim.phase === 'fighting') {
+        stick.jx = this.pendingJump.x;
+        stick.jy = -1;
+        this.pendingJump.ttl -= dt;
+      }
       const evs = sim.step(dt);
+      if (!net.botMode) { stick.jx = x; stick.jy = y; }
+      if (!sim.hitstopTimer || this.pendingJump?.ttl <= 0 || sim.phase !== 'fighting') this.pendingJump = null;
       for (const ev of evs) this._handleEvent(ev);
 
       if (!net.botMode) {
         this.syncAccum += dt;
-        if (this.syncAccum >= 1 / 45 || evs.length > 0) {
-          this.syncAccum = 0;
-          net.sendGame({ t: 'state', s: sim.exportState() });
+        if (this.syncAccum >= 1 / 30 || evs.length > 0) {
+          this.syncAccum = Math.max(0, this.syncAccum - 1 / 30);
+          net.sendGame({ t: 'state', frame: ++this.frameId, ack: this.ack, s: sim.exportState() });
         }
       }
     } else {
@@ -361,21 +418,24 @@ export class BattleScene extends Phaser.Scene {
         const me = sim.fighters[2];
         const c = this.charMap[me.charId] || this.gameData.characters[0];
 
+        if (this.localJump) this.localJump.age += dt;
         if (this.p2PredGrace > 0 && me.state === 'attack') me.stateTimer += dt;
         if (!sim.hitstopTimer && (me.y > 0 || me.vy !== 0)) {
-          me.y = Math.max(0, me.y + me.vy * dt);
           me.vy -= this.gameData.matchConfig.gravity * dt;
+          me.y = Math.max(0, me.y + me.vy * dt);
+          if (this.localJump) me.x = clamp(me.x + me.vx * dt, 70, 1370);
           if (me.y <= 0) { me.y = 0; me.vy = 0; }
         }
 
         // Instant 0ms local feedback on P2's own movement, jump, crouch, and attack sounds!
         if (!sim.hitstopTimer && ['idle', 'walk', 'crouch', 'block_crouch'].includes(me.state)) {
           if (myInp.jy < -0.45 && me.y <= 0 && !myInp.presses.length) {
-            me.y = 4;
+            this.localJump = { id: this.inputId + 1, age: 0 };
+            me.y = 2;
+            me.vx = Math.sign(myInp.jx) * c.jumpVx;
             me.vy = c.jumpVy;
             me.state = 'jump';
-            this.p2PredGrace = 0.12;
-            this.p2PredState = 'jump';
+            this.p2PredGrace = 0;
             this.p2PredMove = '';
             this.predictedSound = 'jump';
             this.predictedAt = time;
@@ -413,7 +473,14 @@ export class BattleScene extends Phaser.Scene {
             me.stateDuration = m.startup + m.active + m.recovery;
           }
         }
-        net.sendGame({ t: 'inp', jx: myInp.jx, jy: myInp.jy, pr: myInp.presses });
+        const { jx, jy, presses: pr } = myInp;
+        if (pr.length || this.lastSent?.jx !== jx || this.lastSent?.jy !== jy ||
+            time - this.lastSent.time >= 100 || this.localJump?.age === 0) {
+          net.sendGame({ t: 'inp', id: ++this.inputId, jx, jy, pr });
+          this.lastSent = { jx, jy, time };
+        }
+      } else {
+        this.lastSent = this.localJump = null;
       }
     }
 
@@ -428,15 +495,18 @@ export class BattleScene extends Phaser.Scene {
 
     const camCenter = Phaser.Math.Clamp((f1.x + f2.x) / 2, 640, cfg.worldWidth - 640);
     const cam = this.cameras.main;
-    cam.scrollX = Phaser.Math.Linear(cam.scrollX, camCenter - 640, 1 - Math.exp(-16 * dt));
+    cam.scrollX = Phaser.Math.Linear(cam.scrollX, camCenter - 640 - this.extra, 1 - Math.exp(-16 * dt));
     // Raise the playfield on phones so both thumbs stay below the fighters.
     const lift = this.controls.touchVisible ? 168 : 0;
     if (this.lift !== lift) {
       this.lift = lift;
-      cam.setBounds(0, 0, cfg.worldWidth, 720 + lift);
+      cam.setBounds(-this.extra, 0, cfg.worldWidth + this.extra * 2, 720 + lift);
+      cam.scrollX = camCenter - 640 - this.extra;
+      const stretch = 1 + 2 * this.extra / cfg.worldWidth;
+      this.floor.setScale(stretch, 1);
       cam.scrollY = lift;
-      this.sky.setTexture(lift ? 'sky_touch' : 'bg_arena').setY(lift);
-      this.deck.setY(lift).setScale(1, 1 - lift / 548);
+      this.sky.setTexture(lift ? 'sky_touch' : 'bg_arena').setPosition(680 + this.extra / 2, lift).setScale(stretch, 1);
+      this.deck.setY(lift).setScale(stretch, 1 - lift / 548);
     }
     this.motes.forEach((dot, i) => {
       const age = (i * 0.37 + time * 0.00016) % 1;
@@ -444,19 +514,25 @@ export class BattleScene extends Phaser.Scene {
     });
 
     for (const slot of [1, 2]) {
-      const f = sim.fighters[slot];
       const a = this.actors[slot];
+      const f = sim.fighters[slot];
+      // Render the remote opponent between network updates without changing combat state.
+      const smooth = this.mySlot === 2 && slot === 1 && sim.phase === 'fighting' &&
+        !sim.hitstopTimer && Math.abs(a.sprite.x - f.x) < 70 && Math.abs(groundY - a.sprite.y - f.y) < 70;
+      const mix = smooth ? 1 - Math.exp(-47 * dt) : 1;
+      const px = a.sprite.x + (f.x - a.sprite.x) * mix;
+      const py = a.sprite.y + (groundY - f.y - a.sprite.y) * mix;
       drawPose(a, f, time, sim.hitstopTimer > 0);
-      a.sprite.setPosition(f.x, groundY - f.y);
-      a.swipe.setPosition(f.x, groundY - f.y);
+      a.sprite.setPosition(px, py);
+      a.swipe.setPosition(px, py);
       a.reflection.setFrame(a.sprite.frame.name).setFlipX(f.facing < 0)
-        .setPosition(f.x, groundY + 3 + f.y * 0.35).setAlpha(Math.max(0, 0.17 - f.y / 680));
+        .setPosition(px, groundY + 3 + f.y * 0.35).setAlpha(Math.max(0, 0.17 - f.y / 680));
       a.sprite.setFlipX(f.facing < 0);
 
       const sc = Math.max(0.45, 1.0 - f.y / 320);
-      a.shadow.setPosition(f.x, groundY + 6).setScale(sc);
-      a.idRing.setPosition(f.x, groundY + 6).setScale(sc);
-      a.armorGlow.setPosition(f.x, groundY - f.y - 68).setVisible(f.armorTimer > 0);
+      a.shadow.setPosition(px, groundY + 6).setScale(sc);
+      a.idRing.setPosition(px, groundY + 6).setScale(sc);
+      a.armorGlow.setPosition(px, py - 68).setVisible(f.armorTimer > 0);
       a.sprite.setAlpha(f.invTimer > 0 ? 0.86 + Math.sin(time * 0.045) * 0.12 : 1);
 
       const hpHud = this.hudPlayers[slot];
@@ -472,6 +548,8 @@ export class BattleScene extends Phaser.Scene {
       }
       hpHud.hpTrail.setDisplaySize(hpHud.barW * Phaser.Math.Clamp(a.trailHp / f.maxHp, 0, 1), 16);
 
+      if (hpHud.energy === f.energy) continue;
+      hpHud.energy = f.energy;
       for (let i = 0; i < 4; i++) {
         const b = hpHud.bars[i];
         const seg = Phaser.Math.Clamp((f.energy - i * 25) / 25, 0, 1);
@@ -500,22 +578,23 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    this.timerTxt.setText(String(Math.ceil(sim.roundTimer))).setColor(sim.roundTimer <= 10 ? '#f43f5e' : '#f8fafc');
+    // Phaser setColor uploads a new text texture, even if the color didn't change.
+    const seconds = String(Math.ceil(sim.roundTimer));
+    if (this.timerTxt.text !== seconds) {
+      this.timerTxt.setText(seconds).setColor(sim.roundTimer <= 10 ? '#f43f5e' : '#f8fafc');
+    }
     this.roundBadge.setText(`第 ${sim.roundNum} 局 · BO3`);
     this.p1Dots.forEach((d, i) => d.setFillStyle(i < sim.p1Wins ? 0x38bdf8 : 0x334155));
     this.p2Dots.forEach((d, i) => d.setFillStyle(i < sim.p2Wins ? 0xf43f5e : 0x334155));
-
-    if (net.botMode) {
-      this.netBadge.setText('⚡ 单人练习 · 0ms 本地直连').setColor('#6ee7b7');
-    } else if (net.rtcReady) {
-      this.netBadge.setText(`⚡ P2P直连 · ${net.pingMs || '<20'}ms`).setColor('#6ee7b7');
-    } else {
-      this.netBadge.setText('🌐 服务器中继 · 自动尝试P2P中').setColor('#fbbf24');
+    const badge = net.botMode ? '单人练习 · 本地' : net.rtcReady ?
+      `P2P 直连 · ${net.pingMs ? net.pingMs + ' ms' : '测速中'}` : '服务器中继';
+    if (this.netBadge.text !== badge) {
+      this.netBadge.setText(badge).setColor(net.botMode || net.rtcReady ? '#6ee7b7' : '#fbbf24');
     }
 
     this.controls.updateVisualState(sim.fighters[this.mySlot], time);
 
-    if (sim.phase === 'match_over') {
+    if (sim.phase === 'match_over' && !this.endModal.visible) {
       this.bannerTxt.setVisible(false);
       this._setEndModalVisible(true);
       const iWon = sim.winnerSlot === this.mySlot;

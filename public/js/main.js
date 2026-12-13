@@ -51,19 +51,21 @@ nickInput.addEventListener('change', () => {
 
 function tryEnterFullscreen() {
   sound.unlock();
-  if (isIOS) {
-    if (!isStandalone) qrModal.classList.add('open');
-    return;
-  }
+  if (document.fullscreenElement || document.webkitFullscreenElement || isStandalone) return;
   const el = document.documentElement;
   const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-  if (req && !document.fullscreenElement) {
-    Promise.resolve(req.call(el)).then(() => {
-      if (screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').catch(() => {});
-      }
-    }).catch(() => {});
+  const fallback = () => {
+    if (isIOS) qrModal.classList.add('open');
+  };
+  if (!req || (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false) {
+    fallback();
+    return;
   }
+  try {
+    Promise.resolve(req.call(el)).then(() => {
+      screen.orientation?.lock?.('landscape').catch(() => {});
+    }).catch(fallback);
+  } catch { fallback(); }
 }
 
 function tryEnterFullscreenIfAndroid() {

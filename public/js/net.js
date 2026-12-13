@@ -146,7 +146,11 @@ export class NetClient {
 
   // Send game packet over WebRTC DataChannel when ready, otherwise seamlessly relay via WS
   sendGame(payload) {
+    // Skip replaceable snapshots during congestion, never inputs or hit events.
+    const transient = payload.t === 'state' && payload.frame && payload.s.phase === 'fighting' &&
+      !payload.s.ev.length;
     if (this.dc && this.dc.readyState === 'open') {
+      if (transient && this.dc.bufferedAmount > 8192) return;
       try {
         this.dc.send(JSON.stringify(payload));
         return;
@@ -154,6 +158,7 @@ export class NetClient {
         // fallback below
       }
     }
+    if (transient && this.ws?.bufferedAmount > 8192) return;
     this.sendWs({ type: 'relay', payload });
   }
 
