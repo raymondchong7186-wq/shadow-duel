@@ -1,0 +1,278 @@
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: fixed;
+  inset: 0;
+  background: #0b1120;
+  color: #f8fafc;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+#game-root {
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: radial-gradient(circle at center, #1e293b 0%, #090d16 100%);
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+}
+
+/* HTML 交互浮层：仅用于输入房间号与扫码/iOS添加桌面指引 */
+#lobby-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: linear-gradient(160deg, rgba(15, 23, 42, 0.92), rgba(30, 27, 75, 0.92));
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+#lobby-overlay.hidden {
+  display: none !important;
+}
+
+.lobby-card {
+  width: min(860px, 96vw);
+  background: rgba(15, 23, 42, 0.92);
+  border: 2px solid rgba(249, 115, 22, 0.55);
+  border-radius: 18px;
+  padding: 18px 22px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.game-title {
+  margin: 0;
+  font-size: clamp(20px, 3vw, 28px);
+  font-weight: 800;
+  background: linear-gradient(90deg, #fb923c, #facc15);
+  -webkit-background-clip: text;
+  color: transparent;
+}
+
+.subtitle {
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.lobby-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 0.95fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 720px) {
+  .lobby-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.panel-box {
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.input-group {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+input.room-input {
+  flex: 1;
+  min-width: 140px;
+  padding: 10px 14px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  text-align: center;
+  border-radius: 10px;
+  border: 2px solid #475569;
+  background: #0f172a;
+  color: #facc15;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input.room-input:focus {
+  border-color: #f97316;
+}
+
+.btn {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.08s ease, filter 0.15s ease;
+  color: #fff;
+}
+
+.btn:active {
+  transform: scale(0.96);
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  box-shadow: 0 4px 14px rgba(249, 115, 22, 0.35);
+}
+
+.btn-secondary {
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+}
+
+.btn-ghost {
+  background: rgba(51, 65, 85, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+}
+
+.btn-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+#qr-canvas-wrap {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 10px;
+  display: inline-flex;
+}
+
+.lan-url {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  color: #38bdf8;
+  word-break: break-all;
+}
+
+.tips-list {
+  margin: 8px 0 0;
+  padding-left: 16px;
+  font-size: 12px;
+  color: #cbd5e1;
+  line-height: 1.55;
+}
+
+.status-banner {
+  margin-top: 10px;
+  font-size: 13px;
+  min-height: 20px;
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+/* 右上角悬浮工具条（全屏切换 / 退出房间） */
+#top-util-bar {
+  position: fixed;
+  top: max(6px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 30;
+  display: flex;
+  gap: 6px;
+}
+
+.mini-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.65);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 竖屏提醒遮罩（仅移动端竖屏触发） */
+#portrait-warning {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #090d16;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  #portrait-warning.active-in-battle {
+    display: flex;
+  }
+}
+
+/* iOS 添加到主屏幕指引弹窗 */
+#ios-pwa-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(2, 6, 23, 0.85);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+#ios-pwa-modal.open {
+  display: flex;
+}
+
+.modal-card {
+  max-width: 420px;
+  background: #1e293b;
+  border: 1px solid #f97316;
+  border-radius: 14px;
+  padding: 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}

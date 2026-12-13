@@ -1,0 +1,236 @@
+{
+  "matchConfig": {
+    "roundsToWin": 2,
+    "roundSeconds": 60,
+    "worldWidth": 1440,
+    "zMin": 400,
+    "zMax": 660,
+    "maxEnergy": 100,
+    "energyPerBean": 25,
+    "energyPerBasicHit": 4,
+    "energyPerSkillHit": 25,
+    "substitutionCooldown": 15.0,
+    "substitutionInvincibleSeconds": 0.9,
+    "comboProtectDamageRatio": 0.40,
+    "comboProtectMaxSeconds": 5.5,
+    "carryEnergyBetweenRounds": true
+  },
+  "characters": [
+    {
+      "id": "naruto_style",
+      "name": "赤炎·鸣风",
+      "title": "影分身螺旋流",
+      "archetype": "全能均衡 · 新手首选",
+      "difficulty": 1,
+      "color": "#ff7b1c",
+      "accentColor": "#38bdf8",
+      "maxHp": 1000,
+      "speedX": 320,
+      "speedZ": 250,
+      "spriteKey": "char_naruto_style",
+      "attacks": [
+        { "name": "1A 轻拳", "duration": 0.24, "hitStart": 0.08, "hitEnd": 0.14, "cancelFrom": 0.13, "damage": 38, "rangeX": 82, "zTol": 36, "dashX": 22, "kbX": 45, "launchY": 0, "hitstop": 0.033 },
+        { "name": "2A 横踢", "duration": 0.26, "hitStart": 0.09, "hitEnd": 0.16, "cancelFrom": 0.14, "damage": 44, "rangeX": 88, "zTol": 38, "dashX": 26, "kbX": 55, "launchY": 0, "hitstop": 0.033 },
+        { "name": "3A 分身滑铲", "duration": 0.34, "hitStart": 0.10, "hitEnd": 0.22, "cancelFrom": 0.20, "damage": 56, "rangeX": 115, "zTol": 44, "dashX": 70, "kbX": 70, "launchY": 260, "hitstop": 0.045 },
+        { "name": "4A 下劈弹地", "duration": 0.42, "hitStart": 0.14, "hitEnd": 0.26, "cancelFrom": 0.26, "damage": 74, "rangeX": 105, "zTol": 45, "dashX": 45, "kbX": 150, "launchY": 340, "hitstop": 0.066, "canHitGround": true }
+      ],
+      "skill1": {
+        "name": "疾风螺旋丸",
+        "desc": "短蓄力后持旋转螺旋丸向前突进多段爆发并击飞",
+        "cooldown": 8.0,
+        "duration": 0.62,
+        "zTol": 52,
+        "damage": 145
+      },
+      "skill2": {
+        "name": "影分身连弹",
+        "desc": "派出双影分身交叉冲锋挑飞，随后本尊瞬移重脚砸地",
+        "cooldown": 10.0,
+        "duration": 0.78,
+        "zTol": 68,
+        "damage": 165
+      },
+      "skill3": {
+        "name": "超大玉·螺旋爆破",
+        "desc": "消耗4豆全屏聚光，合力释放巨型螺旋球全纵深爆破",
+        "cost": 100,
+        "duration": 1.35,
+        "zTol": 260,
+        "damage": 360
+      }
+    },
+    {
+      "id": "sasuke_style",
+      "name": "苍雷·宇佐",
+      "title": "雷切千鸟流",
+      "archetype": "高速刺客 · 先手压制",
+      "difficulty": 3,
+      "color": "#4f6dff",
+      "accentColor": "#a855f7",
+      "maxHp": 950,
+      "speedX": 350,
+      "speedZ": 275,
+      "spriteKey": "char_sasuke_style",
+      "attacks": [
+        { "name": "1A 苦无直刺", "duration": 0.20, "hitStart": 0.06, "hitEnd": 0.12, "cancelFrom": 0.11, "damage": 36, "rangeX": 90, "zTol": 36, "dashX": 28, "kbX": 40, "launchY": 0, "hitstop": 0.033 },
+        { "name": "2A 拔刀上挑", "duration": 0.25, "hitStart": 0.08, "hitEnd": 0.15, "cancelFrom": 0.14, "damage": 46, "rangeX": 96, "zTol": 40, "dashX": 30, "kbX": 50, "launchY": 210, "hitstop": 0.033 },
+        { "name": "3A 雷光斜斩", "duration": 0.30, "hitStart": 0.09, "hitEnd": 0.19, "cancelFrom": 0.18, "damage": 58, "rangeX": 115, "zTol": 45, "dashX": 75, "kbX": 75, "launchY": 160, "hitstop": 0.045 },
+        { "name": "4A 回旋重踢", "duration": 0.38, "hitStart": 0.12, "hitEnd": 0.22, "cancelFrom": 0.22, "damage": 70, "rangeX": 100, "zTol": 45, "dashX": 40, "kbX": 175, "launchY": 310, "hitstop": 0.066 }
+      ],
+      "skill1": {
+        "name": "千鸟雷切",
+        "desc": "极短前摇高速长距离闪电突刺，先手起手神技",
+        "cooldown": 9.0,
+        "duration": 0.52,
+        "zTol": 48,
+        "damage": 155
+      },
+      "skill2": {
+        "name": "炎龙豪火球",
+        "desc": "喷吐宽判定火球向前推进，封锁走位逼替身",
+        "cooldown": 7.0,
+        "duration": 0.45,
+        "zTol": 75,
+        "damage": 140
+      },
+      "skill3": {
+        "name": "天雷·麒麟降世",
+        "desc": "消耗4豆召唤连续紫电落雷与巨型雷兽贯穿地面",
+        "cost": 100,
+        "duration": 1.40,
+        "zTol": 260,
+        "damage": 380
+      }
+    },
+    {
+      "id": "minato_style",
+      "name": "金色·疾风",
+      "title": "飞雷神瞬身流",
+      "archetype": "极致灵动 · 标记闪现",
+      "difficulty": 5,
+      "color": "#ffd43b",
+      "accentColor": "#fef08a",
+      "maxHp": 920,
+      "speedX": 360,
+      "speedZ": 280,
+      "spriteKey": "char_minato_style",
+      "attacks": [
+        { "name": "1A 瞬身直拳", "duration": 0.20, "hitStart": 0.06, "hitEnd": 0.12, "cancelFrom": 0.10, "damage": 35, "rangeX": 82, "zTol": 36, "dashX": 32, "kbX": 35, "launchY": 0, "hitstop": 0.033 },
+        { "name": "2A 双连踢", "duration": 0.24, "hitStart": 0.07, "hitEnd": 0.15, "cancelFrom": 0.14, "damage": 44, "rangeX": 88, "zTol": 38, "dashX": 30, "kbX": 45, "launchY": 120, "hitstop": 0.033 },
+        { "name": "3A 绕后闪斩", "duration": 0.34, "hitStart": 0.13, "hitEnd": 0.23, "cancelFrom": 0.21, "damage": 56, "rangeX": 115, "zTol": 48, "dashX": 120, "kbX": -60, "launchY": 220, "hitstop": 0.045, "teleportBehind": true },
+        { "name": "4A 螺旋上踢", "duration": 0.38, "hitStart": 0.11, "hitEnd": 0.22, "cancelFrom": 0.22, "damage": 68, "rangeX": 100, "zTol": 45, "dashX": 35, "kbX": 150, "launchY": 340, "hitstop": 0.066 }
+      ],
+      "skill1": {
+        "name": "飞雷神苦无(二段)",
+        "desc": "一段投掷标记苦无；3.5秒内再按瞬间闪现至苦无位置横斩",
+        "cooldown": 8.0,
+        "duration": 0.36,
+        "zTol": 62,
+        "damage": 145
+      },
+      "skill2": {
+        "name": "神速螺旋闪",
+        "desc": "短暂隐身避弹道后从前方闪现强袭撞飞敌人",
+        "cooldown": 9.0,
+        "duration": 0.56,
+        "zTol": 55,
+        "damage": 155
+      },
+      "skill3": {
+        "name": "金色闪光·绝杀",
+        "desc": "消耗4豆洒出苦无结界，连续8次高速闪现斩击并引爆",
+        "cost": 100,
+        "duration": 1.45,
+        "zTol": 260,
+        "damage": 370
+      }
+    },
+    {
+      "id": "guy_style",
+      "name": "苍兽·凯皇",
+      "title": "八门刚拳体术流",
+      "archetype": "霸体近战 · 拳拳到肉",
+      "difficulty": 2,
+      "color": "#2ed573",
+      "accentColor": "#ef4444",
+      "maxHp": 1100,
+      "speedX": 335,
+      "speedZ": 260,
+      "spriteKey": "char_guy_style",
+      "attacks": [
+        { "name": "1A 重拳", "duration": 0.22, "hitStart": 0.07, "hitEnd": 0.13, "cancelFrom": 0.12, "damage": 40, "rangeX": 82, "zTol": 38, "dashX": 25, "kbX": 40, "launchY": 0, "hitstop": 0.036 },
+        { "name": "2A 连拳", "duration": 0.22, "hitStart": 0.07, "hitEnd": 0.13, "cancelFrom": 0.12, "damage": 42, "rangeX": 85, "zTol": 38, "dashX": 28, "kbX": 45, "launchY": 0, "hitstop": 0.036 },
+        { "name": "3A 贴地扫腿", "duration": 0.28, "hitStart": 0.08, "hitEnd": 0.18, "cancelFrom": 0.17, "damage": 48, "rangeX": 100, "zTol": 45, "dashX": 45, "kbX": 55, "launchY": 160, "hitstop": 0.045, "canHitGround": true },
+        { "name": "4A 升龙拳", "duration": 0.30, "hitStart": 0.09, "hitEnd": 0.18, "cancelFrom": 0.18, "damage": 56, "rangeX": 95, "zTol": 45, "dashX": 35, "kbX": 65, "launchY": 320, "hitstop": 0.055 },
+        { "name": "5A 飞踢下压", "duration": 0.42, "hitStart": 0.13, "hitEnd": 0.25, "cancelFrom": 0.25, "damage": 72, "rangeX": 108, "zTol": 48, "dashX": 55, "kbX": 190, "launchY": 260, "hitstop": 0.075 }
+      ],
+      "skill1": {
+        "name": "木叶刚力旋风",
+        "desc": "旋转扫腿推进0.7s，期间可摇杆微调上下走位且支持扫地",
+        "cooldown": 7.0,
+        "duration": 0.72,
+        "zTol": 62,
+        "damage": 150
+      },
+      "skill2": {
+        "name": "惊门·体术觉醒",
+        "desc": "红色气浪震飞近身敌并获得2.5秒霸体及25%移速攻速加成",
+        "cooldown": 12.0,
+        "duration": 0.42,
+        "zTol": 95,
+        "damage": 110
+      },
+      "skill3": {
+        "name": "昼虎烈空拳",
+        "desc": "消耗4豆轰出巨虎状空气炮横贯全屏并二次气浪爆炸",
+        "cost": 100,
+        "duration": 1.35,
+        "zTol": 260,
+        "damage": 400
+      }
+    },
+    {
+      "id": "gaara_style",
+      "name": "赤砂·守鹤",
+      "title": "砂阵控场防反流",
+      "archetype": "中远消耗 · 护盾抓取",
+      "difficulty": 3,
+      "color": "#d64541",
+      "accentColor": "#eab308",
+      "maxHp": 1000,
+      "speedX": 290,
+      "speedZ": 230,
+      "spriteKey": "char_gaara_style",
+      "attacks": [
+        { "name": "1A 砂刺前伸", "duration": 0.28, "hitStart": 0.10, "hitEnd": 0.18, "cancelFrom": 0.16, "damage": 42, "rangeX": 148, "zTol": 42, "dashX": 5, "kbX": 55, "launchY": 0, "hitstop": 0.033 },
+        { "name": "2A 砂鞭横扫", "duration": 0.30, "hitStart": 0.10, "hitEnd": 0.20, "cancelFrom": 0.18, "damage": 48, "rangeX": 160, "zTol": 48, "dashX": 5, "kbX": 65, "launchY": 0, "hitstop": 0.036 },
+        { "name": "3A 地砂顶起", "duration": 0.34, "hitStart": 0.11, "hitEnd": 0.21, "cancelFrom": 0.20, "damage": 58, "rangeX": 170, "zTol": 52, "dashX": 0, "kbX": 40, "launchY": 280, "hitstop": 0.048, "canHitGround": true },
+        { "name": "4A 砂浪推远", "duration": 0.40, "hitStart": 0.13, "hitEnd": 0.25, "cancelFrom": 0.25, "damage": 70, "rangeX": 180, "zTol": 56, "dashX": -10, "kbX": 210, "launchY": 240, "hitstop": 0.066 }
+      ],
+      "skill1": {
+        "name": "流沙缚柩",
+        "desc": "前方地面生成流沙漩涡，定身抓取0.8秒后捏爆击飞",
+        "cooldown": 9.0,
+        "duration": 0.85,
+        "zTol": 75,
+        "damage": 155
+      },
+      "skill2": {
+        "name": "砂之绝对防御",
+        "desc": "升起0.8s高减伤护盾反弹近身，随后推出半屏广域砂浪",
+        "cooldown": 10.0,
+        "duration": 0.88,
+        "zTol": 85,
+        "damage": 145
+      },
+      "skill3": {
+        "name": "砂瀑大葬",
+        "desc": "消耗4豆漫天黄沙席卷全屏将目标包裹进巨型砂球捏碎",
+        "cost": 100,
+        "duration": 1.45,
+        "zTol": 260,
+        "damage": 350
+      }
+    }
+  ]
+}

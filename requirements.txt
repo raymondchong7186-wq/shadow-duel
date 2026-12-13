@@ -1,0 +1,2 @@
+# Zero third-party Python dependencies required at runtime (uses Python 3.13 stdlib asyncio + http).
+# Pillow is only needed if you regenerate pixel sprites via scripts/generate_assets.py.

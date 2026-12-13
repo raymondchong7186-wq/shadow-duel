@@ -1,0 +1,24 @@
+{
+  "name": "影界决斗 · 2D 忍术格斗",
+  "short_name": "影界决斗",
+  "description": "火影风格双人同屏格斗游戏：支持房间号联机、2.5D走位、4豆奥义与原地替身",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0f172a",
+  "theme_color": "#f97316",
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
