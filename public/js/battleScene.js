@@ -27,6 +27,8 @@ export class BattleScene extends Phaser.Scene {
     this.predictedSound = this.comboTimeout = null;
     this.lift = null;
     this.frameId = this.inputId = this.ack = 0;
+    this.moves = [];
+    this.ackAge = this.correction = 0;
     this.pendingJump = this.localJump = this.lastSent = null;
     this.sky = this.add.image(680, 0, 'bg_arena').setOrigin(0.5, 0).setScrollFactor(0.5, 1);
     this.deck = this.add.image(cfg.worldWidth / 2, 0, 'harbour').setOrigin(0.5, 0).setDepth(2);
@@ -241,6 +243,7 @@ export class BattleScene extends Phaser.Scene {
           // Capture the stick direction of each press before a newer packet arrives.
           if (msg.id && msg.id <= this.ack) return;
           this.ack = msg.id || 0;
+          this.ackAge = 0;
           // A fast upward flick and release can arrive within one host frame.
           if (msg.jy < -.45) this.pendingJump = { x: msg.jx, ttl: .15 };
           sim.setInput(2, msg.jx, msg.jy, msg.pr);
@@ -264,6 +267,9 @@ export class BattleScene extends Phaser.Scene {
             return;
           }
           const authMe = sim.fighters[2];
+          if (authMe.state === 'attack' && this.p2PredGrace > 0 && authMe.moveId === this.p2PredMove) {
+            authMe.stateTimer = Math.max(authMe.stateTimer, prevMe.stateTimer);
+          }
           const isStunned = authMe.state === 'hitstun' || authMe.state === 'blockstun' || authMe.state === 'knockdown';
           const jump = this.localJump;
           const airborne = authMe.state === 'jump' || (authMe.state === 'attack' && authMe.moveId === 'airAtk');
@@ -280,6 +286,32 @@ export class BattleScene extends Phaser.Scene {
           } else {
             this.localJump = null;
           }
+          this.correction = 0;
+          const free = ['idle','walk','crouch','block_crouch'];
+          if (sim.phase === 'fighting' && !sim.hitstopTimer && free.includes(authMe.state) &&
+              (free.includes(prevMe.state) || this.p2PredGrace > 0)) {
+            // Replay only the movement not yet simulated by the host. Its
+            // clock starts at receipt of the acknowledged direction change.
+            const index = this.moves.findIndex(m => m.id === msg.ack);
+            if (index >= 0) {
+              const now = performance.now();
+              let target = authMe.x;
+              let from = Math.max(now - 450, this.moves[index].time + 1000 * (msg.age || 0));
+              for (let i = index; i < this.moves.length; i++) {
+                const until = this.moves[i+1]?.time ?? now;
+                target += this.moves[i].speed * Math.max(0, until - from) / 1000;
+                from = Math.max(from, until);
+              }
+              if (Math.abs(target - x) < 130) {
+                this.correction = target - x;
+                authMe.x = x;
+                if (free.includes(state)) authMe.state = state;
+                authMe.moveId = prevMe.state === 'attack' ? this.p2PredMove : '';
+                authMe.stateTimer = stateTimer;
+                authMe.stateDuration = stateDuration;
+              }
+            }
+          }
           if (isStunned || authMe.state === 'attack' || authMe.state.startsWith('skill') || authMe.state === 'super') {
             this.p2PredGrace = 0;
           } else if (this.p2PredGrace > 0 && (authMe.state === 'idle' || authMe.state === 'walk' || authMe.state === 'crouch')) {
@@ -290,10 +322,6 @@ export class BattleScene extends Phaser.Scene {
             if (prevMe.y > 0) {
               authMe.y = prevMe.y;
               authMe.vy = prevMe.vy;
-            }
-          } else if ((authMe.state === 'walk' || authMe.state === 'idle') && (prevMe.state === 'walk' || prevMe.state === 'idle')) {
-            if (Math.abs(prevMe.x - authMe.x) < 42) {
-              authMe.x = Phaser.Math.Linear(prevMe.x, authMe.x, 0.35);
             }
           }
           if (snap.ev && snap.ev.length) {
@@ -405,10 +433,13 @@ export class BattleScene extends Phaser.Scene {
       for (const ev of evs) this._handleEvent(ev);
 
       if (!net.botMode) {
+        this.ackAge += dt;
         this.syncAccum += dt;
-        if (this.syncAccum >= 1 / 30 || evs.length > 0) {
+        if (this.syncAccum >= 1 / 30 || evs.length > 0 || this.ackAge === dt && (stick.jx !== this.lastDir || stick.jy !== this.lastY)) {
           this.syncAccum = Math.max(0, this.syncAccum - 1 / 30);
-          net.sendGame({ t: 'state', frame: ++this.frameId, ack: this.ack, s: sim.exportState() });
+          this.lastDir = stick.jx;
+          this.lastY = stick.jy;
+          net.sendGame({ t: 'state', age: this.ackAge, frame: ++this.frameId, ack: this.ack, s: sim.exportState() });
         }
       }
     } else {
@@ -419,7 +450,13 @@ export class BattleScene extends Phaser.Scene {
         const c = this.charMap[me.charId] || this.gameData.characters[0];
 
         if (this.localJump) this.localJump.age += dt;
-        if (this.p2PredGrace > 0 && me.state === 'attack') me.stateTimer += dt;
+        const shift = this.correction * (1 - Math.exp(-10 * dt));
+        this.correction -= shift;
+        me.x = clamp(me.x + shift, 70, 1370);
+        let speed = 0;
+        if (this.p2PredGrace > 0 && me.state === 'attack') {
+          me.stateTimer = Math.min(c[me.moveId].startup, me.stateTimer + dt);
+        }
         if (!sim.hitstopTimer && (me.y > 0 || me.vy !== 0)) {
           me.vy -= this.gameData.matchConfig.gravity * dt;
           me.y = Math.max(0, me.y + me.vy * dt);
@@ -444,7 +481,13 @@ export class BattleScene extends Phaser.Scene {
             me.state = 'crouch';
           } else if (Math.abs(myInp.jx) > 0.2) {
             const fwd = Math.sign(myInp.jx) === me.facing;
-            me.x = clamp(me.x + Math.sign(myInp.jx) * (fwd ? c.walkFwd : c.walkBack) * dt, 70, 1370);
+            speed = Math.sign(myInp.jx) * (fwd ? c.walkFwd : c.walkBack);
+            const other = sim.fighters[1];
+            const limit = other.x + Math.sign(me.x - other.x) * 56;
+            let dest = me.x + speed * dt;
+            if (me.y < 36 && other.y < 36 && Math.abs(dest - other.x) < 56) dest = limit;
+            me.x = clamp(dest, Math.max(70, other.x - 960), Math.min(1370, other.x + 960));
+            me.vx = speed;
             me.state = 'walk';
           } else {
             me.state = 'idle';
@@ -453,7 +496,7 @@ export class BattleScene extends Phaser.Scene {
             me.stateTimer = 0;
             me.state = 'attack';
             me.moveId = 'lp';
-            this.p2PredGrace = 0.12;
+            this.p2PredGrace = 0.45;
             this.p2PredState = 'attack';
             this.p2PredMove = 'lp';
             sound.playWhoosh(false);
@@ -461,7 +504,7 @@ export class BattleScene extends Phaser.Scene {
             me.stateTimer = 0;
             me.state = 'attack';
             me.moveId = myInp.jy > 0.45 ? 'sweep' : 'hk';
-            this.p2PredGrace = 0.14;
+            this.p2PredGrace = 0.45;
             this.p2PredState = 'attack';
             this.p2PredMove = me.moveId;
             sound.playWhoosh(true);
@@ -477,10 +520,13 @@ export class BattleScene extends Phaser.Scene {
         if (pr.length || this.lastSent?.jx !== jx || this.lastSent?.jy !== jy ||
             time - this.lastSent.time >= 100 || this.localJump?.age === 0) {
           net.sendGame({ t: 'inp', id: ++this.inputId, jx, jy, pr });
+          this.moves.push({ id: this.inputId, speed, time: performance.now() });
+          if (this.moves.length > 40) this.moves.shift();
           this.lastSent = { jx, jy, time };
         }
       } else {
         this.lastSent = this.localJump = null;
+        this.moves.length = this.correction = 0;
       }
     }
 

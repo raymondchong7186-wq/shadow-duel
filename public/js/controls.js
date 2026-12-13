@@ -64,15 +64,15 @@ export class DualControls {
     const add = this.scene.add;
     const { x, y, r } = STICK;
     this.guide = this._text(x, y - r - 28, '', 22, '#a5f3fc');
-    this.knob = add.circle(x, y, 31, 0x0e91c4).setStrokeStyle(4, 0xf0faff);
-    this.pad.add([
-      add.circle(x, y, r + 8, 0x31c6ff, 0.22),
-      add.circle(x, y, r, 0x07152f, 0.91).setStrokeStyle(4, 0x79e5ff),
-      add.circle(x, y, 57, 0x123453).setStrokeStyle(2, 0x337593),
-      this.guide, this.knob,
-      this._text(x, y - 80, '▲ 跳', 23), this._text(x, y + 80, '▼ 蹲', 23),
-      this._text(x - 81, y, '◀', 26), this._text(x + 81, y, '▶', 26),
-    ]);
+    this.pad.add([this.guide, add.circle(x,y,25,0x0e1b35).setStrokeStyle(2,0x507499)]);
+    this.directions = [
+      [-76, 0, 94, 94, '◀'], [76, 0, 94, 94, '▶'],
+      [0, -73, 76, 72, '▲ 跳'], [0, 73, 76, 72, '▼ 蹲'],
+    ].map(([dx,dy,w,h,text]) => {
+      const face = add.rectangle(x+dx,y+dy,w,h,0x123453,.98).setStrokeStyle(4,0x79e5ff);
+      this.pad.add([face, this._text(x+dx,y+dy,text,dx ? 34 : 21)]);
+      return face;
+    });
 
     this.leftPad = this.pad.list.slice();
     this.buttons = {};
@@ -127,7 +127,7 @@ export class DualControls {
     this.flashUntil = {};
     this.joyPointerId = null;
     this.jx = this.jy = 0;
-    this.knob.setPosition(STICK.x + this.inset, STICK.y);
+    this._highlight();
     for (const b of Object.values(this.buttons)) b.pointers.clear();
   }
 
@@ -166,7 +166,7 @@ export class DualControls {
       if (nearest) {
         this.buttons[nearest.id].pointers.add(p.id);
         this._press(nearest.id);
-      } else if (this.joyPointerId === null && Math.hypot(p.x - STICK.x - this.inset, p.y - STICK.y) < STICK.r + 47) {
+      } else if (this.joyPointerId === null && Math.abs(p.x - STICK.x - this.inset) <= 136 && Math.abs(p.y - STICK.y) <= 122) {
         this.joyPointerId = p.id;
         this._updateStick(p);
       }
@@ -178,7 +178,7 @@ export class DualControls {
       if (p.id === this.joyPointerId) {
         this.joyPointerId = null;
         this.jx = this.jy = 0;
-        this.knob.setPosition(STICK.x + this.inset, STICK.y);
+        this._highlight();
       }
       for (const b of Object.values(this.buttons)) b.pointers.delete(p.id);
     };
@@ -202,14 +202,22 @@ export class DualControls {
     const dist = Math.hypot(dx, dy);
     // Narrow vertical cones, with hysteresis so a thumb near the edge doesn't chatter.
     const vertical = Math.abs(dy) / (dist || 1);
+    const onVertical = Math.abs(dx) <= 38 && Math.abs(dy) >= 37;
     const held = this.jy === Math.sign(dy);
-    const next = Math.abs(dy) >= (held ? 35 : 54) && vertical >= (held ? .78 : .87)
+    const next = onVertical || (Math.abs(dx) > 38 && Math.abs(dy) >= (held ? 55 : 65) && vertical >= (held ? .78 : .86))
       ? Math.sign(dy) : 0;
     if (next < 0 && this.jy >= 0) this.jumpEdge = true;
     this.jy = next;
-    this.jx = Math.abs(dx) > (next ? 23 : 15) ? Math.sign(dx) : 0;
-    const factor = 45 / Math.max(45, dist);
-    this.knob.setPosition(STICK.x + dx * factor, STICK.y + dy * factor);
+    this.jx = Math.abs(dx) > (next ? 38 : 27) ? Math.sign(dx) : 0;
+    this._highlight();
+  }
+
+  _highlight() {
+    const active = [this.jx < 0, this.jx > 0, this.jy < 0, this.jy > 0];
+    this.directions.forEach((face,i) => {
+      face.setFillStyle(active[i] ? 0x009edd : 0x123453, .98)
+        .setStrokeStyle(4, active[i] ? 0xffffff : 0x79e5ff);
+    });
   }
 
   _bindKeyboard() {
